@@ -44,9 +44,10 @@ export const NfcCardsView: React.FC = () => {
 
   // Quick Scan Modal State
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
-  const [scanState, setScanState] = useState<'scanning' | 'found' | 'error'>('scanning');
+  const [scanState, setScanState] = useState<'starting' | 'scanning' | 'found' | 'error'>('starting');
   const [scannedUid, setScannedUid] = useState<string>('');
   const [scannedUrl, setScannedUrl] = useState<string | null>(null);
+  const [scannedBlank, setScannedBlank] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -139,9 +140,10 @@ export const NfcCardsView: React.FC = () => {
 
   const startQuickScan = async () => {
     setIsScanModalOpen(true);
-    setScanState('scanning');
+    setScanState('starting');
     setScannedUid('');
     setScannedUrl(null);
+    setScannedBlank(false);
     setScanError(null);
 
     if (!nfcAvailability.supported) {
@@ -155,9 +157,13 @@ export const NfcCardsView: React.FC = () => {
     abortRef.current = controller;
 
     try {
-      const result = await scanNfcTag(controller.signal);
+      const result = await scanNfcTag({
+        signal: controller.signal,
+        onListening: () => setScanState('scanning')
+      });
       setScannedUid(result.uid);
       setScannedUrl(result.existingUrl);
+      setScannedBlank(Boolean(result.isBlankOrUnformatted));
       setScanState('found');
     } catch (err: any) {
       if (err?.message === 'NFC tap cancelled.') return;
@@ -638,17 +644,21 @@ export const NfcCardsView: React.FC = () => {
             </div>
 
             <div className="p-6 text-center space-y-4">
-              {scanState === 'scanning' && (
+              {(scanState === 'starting' || scanState === 'scanning') && (
                 <>
                   <div className="w-14 h-14 rounded-2xl bg-[#0B1329] text-teal-400 mx-auto flex items-center justify-center">
                     <Loader2 className="w-6 h-6 animate-spin" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      Hold NFC card on back of phone
+                      {scanState === 'starting'
+                        ? 'Allow NFC permission in Chrome...'
+                        : 'Ready — hold NFC card on back of phone'}
                     </p>
                     <p className="text-xs text-slate-500 mt-1">
-                      Reading chip UID and stored link...
+                      {scanState === 'starting'
+                        ? 'Tap Allow if Chrome prompts you'
+                        : 'Hold flat against the back NFC antenna for 1–2 seconds'}
                     </p>
                   </div>
                 </>
@@ -676,13 +686,17 @@ export const NfcCardsView: React.FC = () => {
                 <div className="space-y-4 text-left">
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs">
                     <div>
-                      <span className="text-slate-400 block text-[11px]">Chip UID</span>
-                      <span className="font-mono font-bold text-slate-900">{scannedUid}</span>
+                      <span className="text-slate-400 block text-[11px]">
+                        {scannedBlank ? 'Card Status' : 'Chip UID'}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {scannedBlank ? 'Blank / Unformatted NFC Card' : scannedUid}
+                      </span>
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[11px]">Stored Link</span>
                       <span className="font-mono text-[11px] text-slate-700 break-all">
-                        {scannedUrl || 'Blank card'}
+                        {scannedUrl || 'Empty — ready to write TapLink page'}
                       </span>
                     </div>
                   </div>

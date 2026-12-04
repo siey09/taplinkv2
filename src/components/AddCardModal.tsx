@@ -36,7 +36,8 @@ export const AddCardModal: React.FC = () => {
   >('Matte Black PVC');
   const [selectedOwnerId, setSelectedOwnerId] = useState('');
   const [customUrl, setCustomUrl] = useState('');
-  const [nfcMode, setNfcMode] = useState<'idle' | 'scanning' | 'writing' | 'scanned'>('idle');
+  const [nfcMode, setNfcMode] = useState<'idle' | 'starting' | 'scanning' | 'writing' | 'scanned'>('idle');
+  const [isBlankChip, setIsBlankChip] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -50,6 +51,7 @@ export const AddCardModal: React.FC = () => {
       setExistingChipUrl(null);
       setSelectedOwnerId('');
       setCustomUrl('');
+      setIsBlankChip(false);
       setNfcMode('idle');
 
       try {
@@ -96,17 +98,27 @@ export const AddCardModal: React.FC = () => {
 
   const handleScanChip = async () => {
     setError(null);
+    setIsBlankChip(false);
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setNfcMode('scanning');
+    setNfcMode('starting');
 
     try {
-      const scanned = await scanNfcTag(controller.signal);
+      const scanned = await scanNfcTag({
+        signal: controller.signal,
+        onListening: () => setNfcMode('scanning')
+      });
       setUid(scanned.uid);
       setExistingChipUrl(scanned.existingUrl);
+      setIsBlankChip(Boolean(scanned.isBlankOrUnformatted));
       setNfcMode('scanned');
-      addToast(`Card detected (${scanned.uid})`, 'success');
+      addToast(
+        scanned.isBlankOrUnformatted
+          ? 'Blank NFC card detected — ready to write page.'
+          : `Card detected (${scanned.uid})`,
+        'success'
+      );
     } catch (err: any) {
       if (err?.message !== 'NFC tap cancelled.') {
         setError(err?.message || 'Could not scan NFC card.');
@@ -216,19 +228,23 @@ export const AddCardModal: React.FC = () => {
         <div className="p-5 space-y-4 overflow-y-auto text-xs">
           {/* Built-in TapLink NFC Tap Zone */}
           <div className="rounded-2xl bg-[#0B1329] text-white p-4 space-y-3">
-            {nfcMode === 'scanning' || nfcMode === 'writing' ? (
+            {nfcMode === 'starting' || nfcMode === 'scanning' || nfcMode === 'writing' ? (
               <div className="py-3 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-400/40 text-teal-300 mx-auto flex items-center justify-center">
                   <Loader2 className="w-6 h-6 animate-spin" />
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-white">
-                    {nfcMode === 'writing'
-                      ? 'Hold card on phone to write page'
-                      : 'Hold NFC card on back of phone'}
+                    {nfcMode === 'starting'
+                      ? 'Allow NFC access in Chrome...'
+                      : nfcMode === 'writing'
+                      ? 'Hold card flat on back of phone'
+                      : 'Ready — tap NFC card on back of phone'}
                   </p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Keep steady until complete
+                    {nfcMode === 'starting'
+                      ? 'Tap Allow if prompted'
+                      : 'Keep steady for 1–2 seconds until detected'}
                   </p>
                 </div>
                 <button
@@ -257,14 +273,24 @@ export const AddCardModal: React.FC = () => {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-white">
-                      {nfcMode === 'scanned' ? 'Card Chip Detected' : 'Built-in TapLink NFC'}
+                      {nfcMode === 'scanned'
+                        ? isBlankChip
+                          ? 'Blank NFC Card Ready'
+                          : 'Card Chip Detected'
+                        : 'Built-in TapLink NFC'}
                     </p>
-                    <p className="text-[11px] text-slate-400 font-mono truncate">
+                    <p
+                      className={`text-[11px] text-slate-400 ${
+                        nfcAvailability.supported ? 'font-mono truncate' : 'leading-relaxed mt-0.5'
+                      }`}
+                    >
                       {nfcMode === 'scanned' && uid
-                        ? uid
+                        ? isBlankChip
+                          ? 'Unformatted chip · select business & write'
+                          : uid
                         : nfcAvailability.supported
                         ? 'Tap card to read UID automatically'
-                        : 'Android Chrome (HTTPS) needed to tap'}
+                        : nfcAvailability.message}
                     </p>
                   </div>
                 </div>

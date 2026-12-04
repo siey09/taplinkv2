@@ -25,8 +25,6 @@ interface NdefReaderInstance extends EventTarget {
     message: string | { records: Array<{ recordType: string; data: string }> },
     options?: { overwrite?: boolean; signal?: AbortSignal }
   ) => Promise<void>;
-  onreading: ((event: NdefReadingEventLike) => void) | null;
-  onreadingerror: ((event: Event) => void) | null;
 }
 
 interface NdefReaderConstructor {
@@ -41,37 +39,42 @@ declare global {
 
 export interface WebNfcAvailability {
   supported: boolean;
-  reason?: 'not-https' | 'iframe-blocked' | 'unsupported-browser';
+  isIos: boolean;
+  isAndroid: boolean;
+  reason?: 'not-https' | 'iframe-blocked' | 'ios-unsupported' | 'unsupported-browser';
   message?: string;
 }
 
 export interface ScannedNfcCard {
   uid: string;
   existingUrl: string | null;
+  isBlankOrUnformatted?: boolean;
 }
 
 export const getWebNfcAvailability = (): WebNfcAvailability => {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return {
       supported: false,
+      isIos: false,
+      isAndroid: false,
       reason: 'unsupported-browser',
       message: 'Web NFC is only available in a browser.'
     };
   }
 
+  const ua = navigator.userAgent || '';
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+
   if (!window.isSecureContext) {
     return {
       supported: false,
+      isIos,
+      isAndroid,
       reason: 'not-https',
       message: 'Tap-to-write requires HTTPS.'
-    };
-  }
-
-  if (typeof window.NDEFReader === 'undefined') {
-    return {
-      supported: false,
-      reason: 'unsupported-browser',
-      message: 'Use Chrome on Android to tap & write physical NFC cards directly.'
     };
   }
 
@@ -80,19 +83,44 @@ export const getWebNfcAvailability = (): WebNfcAvailability => {
     if (window.self !== window.top) {
       return {
         supported: false,
+        isIos,
+        isAndroid,
         reason: 'iframe-blocked',
-        message: 'Open TapLink directly in Chrome on Android (outside preview iframe) to tap NFC cards.'
+        message: 'Open TapLink directly in Chrome on Android (not inside preview iframe) to tap NFC cards.'
       };
     }
   } catch {
     return {
       supported: false,
+      isIos,
+      isAndroid,
       reason: 'iframe-blocked',
-      message: 'Open TapLink directly in Chrome on Android (outside preview iframe) to tap NFC cards.'
+      message: 'Open TapLink directly in Chrome on Android (not inside preview iframe) to tap NFC cards.'
     };
   }
 
-  return { supported: true };
+  if (typeof window.NDEFReader === 'undefined') {
+    if (isIos) {
+      return {
+        supported: false,
+        isIos: true,
+        isAndroid: false,
+        reason: 'ios-unsupported',
+        message: 'iPhone/iOS browsers block Web NFC scanning and writing. Use Chrome on an Android phone to program cards.'
+      };
+    }
+    return {
+      supported: false,
+      isIos,
+      isAndroid,
+      reason: 'unsupported-browser',
+      message: isAndroid
+        ? 'Open this link in Google Chrome on Android (not an in-app browser) to use NFC.'
+        : 'Use Google Chrome on an Android phone with NFC turned on to tap & write physical cards.'
+    };
+  }
+
+  return { supported: true, isIos, isAndroid };
 };
 
 export const formatChipUid = (serialNumber?: string): string => {
@@ -133,39 +161,62 @@ export const decodeNdefUrl = (records: NdefRecordLike[] = []): string | null => 
 
 const mapNfcError = (err: any): Error => {
   const name = err?.name as string | undefined;
+  const rawMsg = err?.message as string | undefined;
   if (name === 'AbortError') {
     return new Error('NFC tap cancelled.');
   }
   if (name === 'NotAllowedError') {
-    return new Error('NFC permission denied. Allow NFC access in Chrome and try again.');
+    return new Error(
+      'NFC permission blocked. Tap the lock icon in Chrome address bar → Permissions → allow NFC, then try again.'
+    );
   }
   if (name === 'NotSupportedError') {
-    return new Error('NFC is not supported or is turned off on this device.');
+    return new Error(
+      'NFC is turned off or not available on this phone. Turn on NFC in Android Settings and try again.'
+    );
   }
   if (name === 'NotReadableError') {
-    return new Error('Could not read or write the card. Hold it steady on the back of your phone.');
+    return new Error(
+      'Could not read or write the card. Hold the card flat against the back NFC antenna of your phone.'
+    );
   }
   if (name === 'NetworkError') {
-    return new Error('Card moved too fast. Hold it still against your phone until complete.');
+    return new Error('Card moved too fast. Keep it still against the back of your phone until done.');
   }
   if (name === 'InvalidStateError') {
-    return new Error('NFC is busy. Wait a moment and try again.');
+    return new Error('NFC reader is busy. Wait a second and tap again.');
   }
-  return new Error(err?.message || 'NFC operation failed. Please try again.');
+  return new Error(rawMsg ? `NFC error (${name || 'unknown'}): ${rawMsg}` : 'NFC operation failed.');
 };
 
 export const buildTapLinkCardUrl = (cardId: string, customBaseUrl?: string): string => {
-  const base = (customBaseUrl?.trim() || (typeof window !== 'undefined' ? window.location.origin : ''))
-    .replace(/\/+$/, '');
+  const base = (
+    customBaseUrl?.trim() || (typeof window !== 'undefined' ? window.location.origin : '')
+  ).replace(/\/+$/, '');
   const cleanId = cardId.trim();
   return `${base}/?card=${encodeURIComponent(cleanId)}`;
 };
 
-export const scanNfcTag = async (signal?: AbortSignal): Promise<ScannedNfcCard> => {
+export const scanNfcTag = async (options?: {
+  signal?: AbortSignal;
+  onListening?: () => void;
+}): Promise<ScannedNfcCard> => {
   const availability = getWebNfcAvailability();
   if (!availability.supported || !window.NDEFReader) {
     throw new Error(availability.message || 'Web NFC is not available on this device.');
   }
+
+  const externalSignal = options?.signal;
+  const internalController = new AbortController();
+
+  const forwardAbort = () => {
+    internalController.abort();
+  };
+
+  if (externalSignal?.aborted) {
+    throw new Error('NFC tap cancelled.');
+  }
+  externalSignal?.addEventListener('abort', forwardAbort, { once: true });
 
   const reader = new window.NDEFReader();
 
@@ -173,9 +224,14 @@ export const scanNfcTag = async (signal?: AbortSignal): Promise<ScannedNfcCard> 
     let settled = false;
 
     const cleanup = () => {
-      reader.onreading = null;
-      reader.onreadingerror = null;
-      signal?.removeEventListener('abort', handleAbort);
+      reader.removeEventListener('reading', handleReading);
+      reader.removeEventListener('readingerror', handleReadingError);
+      externalSignal?.removeEventListener('abort', forwardAbort);
+      // CRITICAL: Abort the internal scan controller so Android Chrome releases
+      // the NFC foreground dispatch immediately after reading or erroring.
+      if (!internalController.signal.aborted) {
+        internalController.abort();
+      }
     };
 
     const handleAbort = () => {
@@ -185,62 +241,96 @@ export const scanNfcTag = async (signal?: AbortSignal): Promise<ScannedNfcCard> 
       reject(new Error('NFC tap cancelled.'));
     };
 
-    if (signal?.aborted) {
-      handleAbort();
-      return;
-    }
-
-    signal?.addEventListener('abort', handleAbort, { once: true });
-
-    reader.onreading = (event) => {
+    const handleReading = (evt: Event) => {
       if (settled) return;
       settled = true;
+      const readingEvent = evt as NdefReadingEventLike;
+      const uid = formatChipUid(readingEvent.serialNumber);
+      const existingUrl = decodeNdefUrl(readingEvent.message?.records || []);
       cleanup();
-      const uid = formatChipUid(event.serialNumber);
-      const existingUrl = decodeNdefUrl(event.message?.records || []);
       resolve({
         uid: uid || `CHIP-${Date.now().toString(16).toUpperCase().slice(-8)}`,
-        existingUrl
+        existingUrl,
+        isBlankOrUnformatted: false
       });
     };
 
-    reader.onreadingerror = () => {
+    const handleReadingError = () => {
+      // Brand-new or non-NDEF-formatted NTAG213/215/216 cards often fire readingerror
+      // on scan(), even though Android Chrome can still format & write them via write().
       if (settled) return;
       settled = true;
       cleanup();
-      reject(new Error('Unable to read NFC card. Hold the card steady and try again.'));
+      resolve({
+        uid: `BLANK-${Date.now().toString(16).toUpperCase().slice(-6)}`,
+        existingUrl: null,
+        isBlankOrUnformatted: true
+      });
     };
 
-    reader.scan({ signal }).catch((err) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(mapNfcError(err));
-    });
+    internalController.signal.addEventListener('abort', handleAbort, { once: true });
+    reader.addEventListener('reading', handleReading);
+    reader.addEventListener('readingerror', handleReadingError);
+
+    reader
+      .scan({ signal: internalController.signal })
+      .then(() => {
+        if (!settled) {
+          options?.onListening?.();
+        }
+      })
+      .catch((err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(mapNfcError(err));
+      });
   });
 };
 
-export const writeUrlToNfcTag = async (url: string, signal?: AbortSignal): Promise<void> => {
+export const writeUrlToNfcTag = async (
+  url: string,
+  signal?: AbortSignal
+): Promise<void> => {
   const availability = getWebNfcAvailability();
   if (!availability.supported || !window.NDEFReader) {
     throw new Error(availability.message || 'Web NFC is not available on this device.');
   }
 
-  const trimmedUrl = url.trim();
-  if (!/^https?:\/\//i.test(trimmedUrl)) {
-    throw new Error('Link must start with https:// or http://');
+  let normalizedUrl: string;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('Link must start with https:// or http://');
+    }
+    normalizedUrl = parsed.toString();
+  } catch {
+    throw new Error('Enter a valid https:// link before writing to the card.');
   }
+
+  const internalController = new AbortController();
+  const forwardAbort = () => internalController.abort();
+
+  if (signal?.aborted) {
+    throw new Error('NFC tap cancelled.');
+  }
+  signal?.addEventListener('abort', forwardAbort, { once: true });
 
   const reader = new window.NDEFReader();
 
   try {
     await reader.write(
       {
-        records: [{ recordType: 'url', data: trimmedUrl }]
+        records: [{ recordType: 'url', data: normalizedUrl }]
       },
-      { overwrite: true, signal }
+      { overwrite: true, signal: internalController.signal }
     );
   } catch (err) {
     throw mapNfcError(err);
+  } finally {
+    signal?.removeEventListener('abort', forwardAbort);
+    if (!internalController.signal.aborted) {
+      internalController.abort();
+    }
   }
 };
