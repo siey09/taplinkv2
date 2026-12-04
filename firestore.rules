@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isSuperadmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'sieyiphone07@gmail.com' ||
+        request.auth.token.get('superadmin', false) == true ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.uid == request.auth.uid &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'superadmin' &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email == request.auth.token.email
+        )
+      );
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && adminId == request.auth.uid && resource.data.uid == request.auth.uid && resource.data.role == 'superadmin' && resource.data.email == request.auth.token.email;
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && userId == request.auth.uid;
+      allow list, delete: if false;
+      allow create, update: if isSignedIn() && userId == request.auth.uid &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'photoDataUrl', 'role', 'updatedAt']) &&
+        (!request.resource.data.keys().hasAll(['displayName']) || (request.resource.data.displayName is string && request.resource.data.displayName.size() <= 64)) &&
+        (!request.resource.data.keys().hasAll(['photoDataUrl']) || (request.resource.data.photoDataUrl is string && request.resource.data.photoDataUrl.size() <= 400000));
+    }
+
+    match /business_owners/{ownerEmail} {
+      allow get: if isSuperadmin() || (isSignedIn() && ownerEmail == request.auth.token.email);
+      allow list: if isSuperadmin();
+      allow delete: if isSuperadmin();
+      allow create: if isSuperadmin() || (
+        isSignedIn() &&
+        ownerEmail == request.auth.token.email &&
+        request.resource.data.email == request.auth.token.email
+      );
+      allow update: if isSuperadmin() || (
+        isSignedIn() &&
+        ownerEmail == request.auth.token.email &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'businessName', 'category', 'tagline', 'logoUrl', 'socialLinks', 'enabledButtons', 'updatedAt', 'package2Data', 'analytics'
+        ])
+      );
+    }
+
+    match /nfc_cards/{cardId} {
+      allow get, list: if isSuperadmin() || (
+        isSignedIn() &&
+        resource.data.ownerUid == request.auth.token.email
+      );
+      allow create, update, delete: if isSuperadmin();
+    }
+
+    match /public_pages/{cardId} {
+      function isValidCardId(id) {
+        return id is string && id.size() > 0 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      }
+      function isValidPublicPage() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['cardId', 'ownerId', 'businessName', 'category', 'tagline', 'logoUrl', 'package', 'status', 'socialLinks', 'enabledButtons', 'updatedAt']) &&
+          d.keys().hasOnly(['cardId', 'ownerId', 'businessName', 'category', 'tagline', 'logoUrl', 'package', 'status', 'socialLinks', 'enabledButtons', 'package2Data', 'updatedAt']) &&
+          d.cardId == cardId &&
+          d.ownerId is string && d.ownerId.size() > 0 && d.ownerId.size() <= 128 &&
+          d.businessName is string && d.businessName.size() <= 128 &&
+          d.category is string && d.category.size() <= 64 &&
+          d.tagline is string && d.tagline.size() <= 256 &&
+          d.logoUrl is string && d.logoUrl.size() <= 500000 &&
+          d.package in ['Package 1', 'Package 2', 'Package 3'] &&
+          d.status in ['Active', 'Suspended'] &&
+          d.socialLinks is map &&
+          d.enabledButtons is map &&
+          d.updatedAt is string && d.updatedAt.size() <= 64;
+      }
+      allow get: if isValidCardId(cardId);
+      allow list: if false;
+      allow create, update: if isValidCardId(cardId) && isValidPublicPage() && (
+        isSuperadmin() || (
+          isSignedIn() &&
+          request.resource.data.ownerId == request.auth.token.email &&
+          exists(/databases/$(database)/documents/nfc_cards/$(cardId)) &&
+          get(/databases/$(database)/documents/nfc_cards/$(cardId)).data.ownerUid == request.auth.token.email
+        )
+      );
+      allow delete: if isSuperadmin();
+    }
+
+    match /feedbacks/{feedbackId} {
+      allow get, list: if isSuperadmin() || (
+        isSignedIn() &&
+        resource.data.ownerUid == request.auth.token.email
+      );
+      allow create: if
+        request.resource.data.ownerUid is string &&
+        exists(/databases/$(database)/documents/business_owners/$(request.resource.data.ownerUid)) &&
+        request.resource.data.keys().hasOnly(['ownerUid', 'rating', 'comment', 'source', 'createdAt', 'customerName', 'customerContact']) &&
+        request.resource.data.rating is number &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        request.resource.data.comment is string &&
+        request.resource.data.comment.size() <= 1000;
+      allow delete: if isSuperadmin() || (
+        isSignedIn() &&
+        resource.data.ownerUid == request.auth.token.email
+      );
+      allow update: if false;
+    }
+
+    match /analytics_events/{eventId} {
+      allow get, list: if isSuperadmin() || (
+        isSignedIn() &&
+        resource.data.ownerUid == request.auth.token.email
+      );
+      allow create: if
+        request.resource.data.ownerUid is string &&
+        exists(/databases/$(database)/documents/business_owners/$(request.resource.data.ownerUid)) &&
+        request.resource.data.keys().hasOnly(['ownerUid', 'eventType', 'path', 'createdAt']) &&
+        request.resource.data.eventType is string &&
+        request.resource.data.eventType.size() <= 64;
+      allow update, delete: if isSuperadmin();
+    }
+
+    // Private chat uses a registered owner's canonical business-email document key.
+    // Parent metadata is not client-writable; the directory comes from business_owners.
+    match /chatThreads/{ownerEmail} {
+      function canChat() {
+        return isSignedIn() &&
+          exists(/databases/$(database)/documents/business_owners/$(ownerEmail)) &&
+          (ownerEmail == request.auth.token.email || isSuperadmin());
+      }
+      function validMessage() {
+        let message = request.resource.data;
+        return message.keys().hasAll(['threadId', 'senderUid', 'senderRole', 'senderName', 'text', 'createdAt']) &&
+          message.keys().hasOnly(['threadId', 'senderUid', 'senderRole', 'senderName', 'text', 'createdAt']) &&
+          message.threadId == ownerEmail &&
+          message.senderUid is string && message.senderUid == request.auth.uid &&
+          message.senderName is string && message.senderName.size() > 0 && message.senderName.size() <= 120 &&
+          message.text is string && message.text.size() > 0 && message.text.size() <= 2000 &&
+          message.createdAt is timestamp && message.createdAt == request.time &&
+          ((message.senderRole == 'superadmin' && isSuperadmin()) ||
+           (message.senderRole == 'business_owner' && ownerEmail == request.auth.token.email && !isSuperadmin()));
+      }
+      allow get: if canChat();
+      allow list: if isSuperadmin();
+      allow create, update, delete: if false;
+      match /messages/{messageId} {
+        allow get: if canChat();
+        allow list: if canChat() && request.query.limit != null && request.query.limit <= 100;
+        allow create: if canChat() && validMessage();
+        allow update, delete: if false;
+      }
+    }
+
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "BusinessOwner": {
+      "title": "BusinessOwner",
+      "description": "Business owner profile and configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "tagline": { "type": "string", "maxLength": 256 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "package": { "type": "string", "enum": ["Package 1", "Package 2", "Package 3"] },
+        "status": { "type": "string", "enum": ["Active", "Suspended"] },
+        "signupDate": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "name", "email", "businessName", "package", "status"]
+    },
+    "NfcCard": {
+      "title": "NfcCard",
+      "description": "NFC hardware card",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string" },
+        "status": { "type": "string" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "programmedUrl": { "type": "string", "maxLength": 512 },
+        "programmedAt": { "type": "string", "maxLength": 64 },
+        "writeStatus": { "type": "string", "enum": ["Blank", "Pending Write", "Written"] }
+      },
+      "required": ["id", "uid"]
+    },
+    "PublicLandingPage": {
+      "title": "PublicLandingPage",
+      "description": "Public customer-facing business landing page published per NFC card without private owner PII",
+      "type": "object",
+      "properties": {
+        "cardId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "tagline": { "type": "string", "maxLength": 256 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "package": { "type": "string", "enum": ["Package 1", "Package 2", "Package 3"] },
+        "status": { "type": "string", "enum": ["Active", "Suspended"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["cardId", "ownerId", "businessName", "package", "status"]
+    },
+    "PrivateFeedback": {
+      "title": "PrivateFeedback",
+      "description": "Customer private feedback",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 64 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1024 }
+      },
+      "required": ["id", "ownerId", "rating"]
+    }
+  },
+  "firestore": {
+    "/business_owners/{ownerId}": {
+      "schema": { "$ref": "BusinessOwner" },
+      "description": "Business owners collection"
+    },
+    "/nfc_cards/{cardId}": {
+      "schema": { "$ref": "NfcCard" },
+      "description": "NFC cards collection"
+    },
+    "/public_pages/{cardId}": {
+      "schema": { "$ref": "PublicLandingPage" },
+      "description": "Public customer landing pages resolved when tapping a programmed NFC card"
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "PrivateFeedback" },
+      "description": "Customer feedback collection"
+    }
+  }
+}

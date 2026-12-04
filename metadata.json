@@ -1,0 +1,6 @@
+{
+  "name": "TapLink Admin",
+  "description": "Superadmin dashboard for monitoring and managing the TapLink NFC digital business-card platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
