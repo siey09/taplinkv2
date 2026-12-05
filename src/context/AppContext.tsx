@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   BusinessOwner,
+  CardType,
+  PersonalProfileData,
   NfcCard,
   PrivateFeedback,
   PackageType,
@@ -102,10 +104,8 @@ interface AppContextType {
   authError: string | null;
   clearAuthError: () => void;
   isFirebaseConfigured: boolean;
-  signInWithGoogle: (options?: {
-    rememberDevice?: boolean;
-    preferredPortal?: 'owner' | 'superadmin';
-  }) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  setRememberDevicePreference: (rememberDevice: boolean) => void;
   switchGoogleAccount: () => Promise<void>;
   recheckAccess: () => Promise<void>;
   isRecheckingAccess: boolean;
@@ -123,6 +123,9 @@ interface AppContextType {
   setActiveTab: (tab: NavTab) => void;
   activeAdminTab: AdminNavTab;
   setActiveAdminTab: (tab: AdminNavTab) => void;
+  activeWorkspaceType: CardType | null;
+  selectWorkspaceType: (type: CardType) => void;
+  openWorkspacePicker: () => void;
   hasUnsavedProfileChanges: boolean;
   setHasUnsavedProfileChanges: (val: boolean) => void;
   isUnsavedModalOpen: boolean;
@@ -144,6 +147,8 @@ interface AppContextType {
   setAssignCardTarget: (card: NfcCard | null) => void;
   isAddOwnerModalOpen: boolean;
   setIsAddOwnerModalOpen: (open: boolean) => void;
+  addOwnerDefaultType: CardType;
+  openAddOwnerModal: (type?: CardType) => void;
   isAddCardModalOpen: boolean;
   setIsAddCardModalOpen: (open: boolean) => void;
 
@@ -154,12 +159,14 @@ interface AppContextType {
 
   // Real Platform Operations
   createBusinessOwner: (ownerData: {
+    cardType?: CardType;
     name: string;
     email: string;
     businessName: string;
     category: string;
     tagline: string;
     package: PackageType;
+    personalData?: PersonalProfileData;
   }) => Promise<void>;
   changePackage: (ownerId: string, newPackage: PackageType, reason?: string) => Promise<void>;
   toggleOwnerStatus: (ownerId: string, newStatus: AccountStatus, reason?: string) => Promise<void>;
@@ -167,6 +174,7 @@ interface AppContextType {
     id: string;
     uid: string;
     model: 'Matte Black PVC' | 'Eco Bamboo' | 'Epoxy Metal' | 'Glossy Hybrid';
+    cardType?: CardType;
     assignedOwnerId?: string | null;
     programmedUrl?: string;
     writtenToChip?: boolean;
@@ -174,7 +182,7 @@ interface AppContextType {
   assignCardToOwner: (
     cardId: string,
     ownerId: string,
-    options?: { programmedUrl?: string; writtenToChip?: boolean }
+    options?: { programmedUrl?: string; writtenToChip?: boolean; cardType?: CardType }
   ) => Promise<void>;
   markCardProgrammed: (cardId: string, programmedUrl: string) => Promise<void>;
   updateBusinessOwnerProfile: (ownerId: string, updates: Partial<BusinessOwner>) => Promise<void>;
@@ -256,13 +264,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [hasUnsavedProfileChanges, setHasUnsavedProfileChanges] = useState(false);
   const [isUnsavedModalOpen, setIsUnsavedModalOpen] = useState(false);
   const [pendingAdminTab, setPendingAdminTab] = useState<AdminNavTab | null>(null);
+  const [pendingWorkspaceSwitch, setPendingWorkspaceSwitch] = useState<'picker' | CardType | null>(null);
   const [currentAdminOwnerId, setCurrentAdminOwnerId] = useState<string>('');
-  const preferredPortalRef = React.useRef<'owner' | 'superadmin' | null>(null);
+  const [activeWorkspaceType, setActiveWorkspaceType] = useState<CardType | null>(null);
+  const [addOwnerDefaultType, setAddOwnerDefaultType] = useState<CardType>('business');
   const authEvalIdRef = React.useRef(0);
+
+  const applyWorkspaceSelection = (type: CardType) => {
+    setActiveWorkspaceType(type);
+    if (type === 'personal') {
+      setActiveAdminTab((prev) => (prev === 'admin-packages' ? 'admin-profile' : prev));
+    }
+  };
+
+  const selectWorkspaceType = (type: CardType) => {
+    if (activeAdminTab === 'admin-profile' && hasUnsavedProfileChanges && activeWorkspaceType !== type) {
+      setPendingWorkspaceSwitch(type);
+      setPendingAdminTab(null);
+      setIsUnsavedModalOpen(true);
+    } else {
+      applyWorkspaceSelection(type);
+    }
+  };
+
+  const openWorkspacePicker = () => {
+    if (activeAdminTab === 'admin-profile' && hasUnsavedProfileChanges) {
+      setPendingWorkspaceSwitch('picker');
+      setPendingAdminTab(null);
+      setIsUnsavedModalOpen(true);
+    } else {
+      setActiveWorkspaceType(null);
+    }
+  };
 
   const requestAdminTabNavigation = (tab: AdminNavTab) => {
     if (activeAdminTab === 'admin-profile' && tab !== 'admin-profile' && hasUnsavedProfileChanges) {
       setPendingAdminTab(tab);
+      setPendingWorkspaceSwitch(null);
       setIsUnsavedModalOpen(true);
     } else {
       setActiveAdminTab(tab);
@@ -273,14 +311,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setHasUnsavedProfileChanges(false);
     if (pendingAdminTab) {
       setActiveAdminTab(pendingAdminTab);
+    } else if (pendingWorkspaceSwitch === 'picker') {
+      setActiveWorkspaceType(null);
+    } else if (pendingWorkspaceSwitch) {
+      applyWorkspaceSelection(pendingWorkspaceSwitch);
     }
     setIsUnsavedModalOpen(false);
     setPendingAdminTab(null);
+    setPendingWorkspaceSwitch(null);
   };
 
   const cancelAdminTabNavigation = () => {
     setIsUnsavedModalOpen(false);
     setPendingAdminTab(null);
+    setPendingWorkspaceSwitch(null);
   };
 
   // Modals & Drawers
@@ -289,6 +333,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [landingPreviewOwner, setLandingPreviewOwner] = useState<BusinessOwner | null>(null);
   const [assignCardTarget, setAssignCardTarget] = useState<NfcCard | null>(null);
   const [isAddOwnerModalOpen, setIsAddOwnerModalOpen] = useState(false);
+  const openAddOwnerModal = (type: CardType = 'business') => {
+    setAddOwnerDefaultType(type);
+    setIsAddOwnerModalOpen(true);
+  };
   const [isAddCardModalOpen, setIsAddCardModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastState[]>([]);
 
@@ -380,6 +428,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setUserProfile(null);
         setSuspendedOwnerInfo(null);
         setCurrentAdminOwnerId('');
+        setActiveWorkspaceType(null);
         setAuthAccessState('unauthenticated');
         return;
       }
@@ -502,15 +551,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             };
             setCurrentUser(superadminUser);
             setCurrentRole('superadmin');
+            setActiveWorkspaceType(null);
             setSuspendedOwnerInfo(null);
             setAuthAccessState('authorized_superadmin');
 
-            if (preferredPortalRef.current === 'owner') {
-              addToast('Signed in to TapLink Admin console.', 'info');
-            } else if (options?.showWelcomeToast) {
+            if (options?.showWelcomeToast) {
               addToast(`Welcome back, ${superadminUser.name}.`, 'success');
             }
-            preferredPortalRef.current = null;
           } else {
             setSuspendedOwnerInfo(null);
             setAuthAccessState('superadmin_locked');
@@ -558,7 +605,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           reason: matchedOwner.suspensionReason
         });
         setAuthAccessState('owner_suspended');
-        preferredPortalRef.current = null;
         return;
       }
 
@@ -614,16 +660,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSuspendedOwnerInfo(null);
         setAuthAccessState('authorized_business_owner');
 
-        if (preferredPortalRef.current === 'superadmin') {
-          addToast(`Signed in to Business Owner portal (${matchedOwner.businessName}).`, 'info');
-        } else if (options?.showWelcomeToast) {
-          addToast(`Welcome back, ${matchedOwner.businessName}.`, 'success');
+        if (options?.showWelcomeToast) {
+          addToast(`Welcome back, ${ownerUser.name}.`, 'success');
         }
-        preferredPortalRef.current = null;
       } else {
         setSuspendedOwnerInfo(null);
         setAuthAccessState('owner_not_registered');
-        preferredPortalRef.current = null;
       }
     },
     [loadOrCreateProfile]
@@ -658,29 +700,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearAuthError = () => setAuthError(null);
   const dismissLogoutNotice = () => setLastLogoutNotice(null);
 
-  const signInWithGoogle = async (options?: {
-    rememberDevice?: boolean;
-    preferredPortal?: 'owner' | 'superadmin';
-  }) => {
+  const setRememberDevicePreference = (rememberDevice: boolean) => {
+    if (!auth) return;
+    void setPersistence(
+      auth,
+      rememberDevice ? browserLocalPersistence : browserSessionPersistence
+    ).catch((err) => {
+      console.warn('Auth persistence update warning:', err);
+    });
+  };
+
+  const signInWithGoogle = async () => {
     if (!isFirebaseConfigured || !auth || !googleProvider) {
       setAuthError('Sign-in service is currently unavailable. Please try again later.');
       return;
     }
 
-    const rememberDevice = options?.rememberDevice ?? true;
-    preferredPortalRef.current = options?.preferredPortal ?? null;
     setAuthError(null);
     setLastLogoutNotice(null);
 
+    // IMPORTANT: Call signInWithPopup synchronously before any await so iOS Safari/Chrome
+    // preserves the user gesture and popup opener/session state cleanly.
     try {
-      await setPersistence(
-        auth,
-        rememberDevice ? browserLocalPersistence : browserSessionPersistence
-      );
       await signInWithPopup(auth, googleProvider);
     } catch (err: any) {
       console.error('Google sign-in error:', err);
-      preferredPortalRef.current = null;
       const friendlyMessage = formatFirebaseAuthError(err);
       if (friendlyMessage) {
         setAuthError(friendlyMessage);
@@ -710,6 +754,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUserProfile(null);
     setFirebaseUser(null);
     setCurrentAdminOwnerId('');
+    setActiveWorkspaceType(null);
+    setPendingWorkspaceSwitch(null);
     setSuspendedOwnerInfo(null);
     setSelectedOwner(null);
     setChangePackageOwner(null);
@@ -739,13 +785,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     setAuthError(null);
+    // Call signInWithPopup directly (prompt: 'select_account' is configured on googleProvider)
+    // so iOS preserves the synchronous click gesture without losing popup state.
     try {
-      await fbSignOut(auth);
-      clearSessionState();
       await signInWithPopup(auth, googleProvider);
     } catch (err: any) {
       console.error('Switch account error:', err);
-      setAuthAccessState('unauthenticated');
       const friendlyMessage = formatFirebaseAuthError(err);
       if (friendlyMessage) {
         setAuthError(friendlyMessage);
@@ -770,16 +815,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Operations
   const createBusinessOwner = async (ownerData: {
+    cardType?: CardType;
     name: string;
     email: string;
     businessName: string;
     category: string;
     tagline: string;
     package: PackageType;
+    personalData?: PersonalProfileData;
   }) => {
     const now = new Date();
     const signupDate = now.toISOString().split('T')[0];
     const emailKey = ownerData.email.trim().toLowerCase();
+    const resolvedCardType: CardType = ownerData.cardType === 'personal' ? 'personal' : 'business';
 
     const existingIndex = businessOwners.findIndex((o) => o.email.trim().toLowerCase() === emailKey);
     let existingOwner: BusinessOwner | undefined = existingIndex >= 0 ? businessOwners[existingIndex] : undefined;
@@ -796,11 +844,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (existingOwner) {
-      throw new Error(`A business owner with email ${ownerData.email} already exists. Please use Change Package or Edit on the existing business record.`);
+      throw new Error(`An account with email ${ownerData.email} already exists. Please edit or update the existing record.`);
     }
+
+    const isPersonal = resolvedCardType === 'personal';
 
     const newOwner: BusinessOwner = {
       id: emailKey,
+      cardType: resolvedCardType,
       name: ownerData.name,
       email: ownerData.email,
       businessName: ownerData.businessName,
@@ -816,14 +867,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         facebookReviewUrl: ''
       },
       enabledButtons: {
-        googleReview: true,
-        facebookReview: true,
-        instagram: false,
+        googleReview: !isPersonal,
+        facebookReview: !isPersonal,
+        instagram: isPersonal,
         tiktok: false,
         viber: false,
         whatsapp: false,
-        website: false
+        website: isPersonal
       },
+      personalData: isPersonal
+        ? {
+            fullName: ownerData.personalData?.fullName || ownerData.businessName || ownerData.name,
+            jobTitle: ownerData.personalData?.jobTitle || ownerData.category,
+            company: ownerData.personalData?.company || '',
+            location: ownerData.personalData?.location || '',
+            bio: ownerData.personalData?.bio || ownerData.tagline,
+            phone: ownerData.personalData?.phone || '',
+            email: ownerData.personalData?.email || ownerData.email,
+            customLinks: ownerData.personalData?.customLinks || []
+          }
+        : undefined,
       analytics: {
         profileViews: 0,
         qrScans: 0,
@@ -854,18 +917,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [newOwner, ...filtered];
     });
     setIsAddOwnerModalOpen(false);
-    addToast(`Successfully registered ${newOwner.businessName}.`, 'success');
+    addToast(
+      `Successfully registered ${newOwner.businessName}${isPersonal ? ' (Personal Card)' : ''}.`,
+      'success'
+    );
   };
 
-  const buildPublicPagePayload = (cardId: string, owner: BusinessOwner): PublicLandingPage => {
+  const buildPublicPagePayload = (
+    cardId: string,
+    owner: BusinessOwner,
+    overrideCardType?: CardType
+  ): PublicLandingPage => {
     const ownerEmailKey = (owner.email || owner.id || '').trim().toLowerCase();
+    const resolvedCardType: CardType = overrideCardType || owner.cardType || 'business';
     const base: PublicLandingPage = {
       cardId,
       ownerId: ownerEmailKey,
+      cardType: resolvedCardType,
       businessName: owner.businessName || '',
       category: owner.category || '',
       tagline: owner.tagline || '',
-      logoUrl: owner.logoUrl || '',
+      logoUrl:
+        resolvedCardType === 'personal'
+          ? owner.personalData?.photoUrl || owner.logoUrl || ''
+          : owner.logoUrl || '',
       package: owner.package,
       status: owner.status,
       socialLinks: owner.socialLinks || { googleReviewUrl: '', facebookReviewUrl: '' },
@@ -883,13 +958,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (owner.package2Data) {
       base.package2Data = owner.package2Data;
     }
+    if (owner.personalData) {
+      base.personalData = owner.personalData;
+    }
     return cleanUndefined(base);
   };
 
-  const publishPublicPage = async (cardId: string, owner: BusinessOwner) => {
+  const publishPublicPage = async (
+    cardId: string,
+    owner: BusinessOwner,
+    overrideCardType?: CardType
+  ) => {
     if (!db || !cardId) return;
     try {
-      const payload = buildPublicPagePayload(cardId, owner);
+      const payload = buildPublicPagePayload(cardId, owner, overrideCardType);
       await setDoc(doc(db, 'public_pages', cardId), payload);
     } catch (err) {
       console.warn('Public page publish warning:', err);
@@ -898,19 +980,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const syncOwnerPublicPages = async (owner: BusinessOwner) => {
     if (!db) return;
-    const cardIds = Array.from(
-      new Set([
-        ...(owner.assignedCardIds || []),
-        ...nfcCards
-          .filter(
-            (c) =>
-              c.assignedOwnerId === owner.id ||
-              (c.ownerUid && c.ownerUid.toLowerCase() === owner.email.trim().toLowerCase())
-          )
-          .map((c) => c.id)
-      ])
+    const ownerCards = nfcCards.filter(
+      (c) =>
+        c.assignedOwnerId === owner.id ||
+        (c.ownerUid && c.ownerUid.toLowerCase() === owner.email.trim().toLowerCase())
     );
-    await Promise.all(cardIds.map((cardId) => publishPublicPage(cardId, owner)));
+    const cardTypeById = new Map<string, CardType | undefined>(
+      ownerCards.map((c) => [c.id, c.cardType])
+    );
+    const cardIds = Array.from(
+      new Set([...(owner.assignedCardIds || []), ...ownerCards.map((c) => c.id)])
+    );
+    await Promise.all(
+      cardIds.map((cardId) => publishPublicPage(cardId, owner, cardTypeById.get(cardId)))
+    );
   };
 
   const changePackage = async (ownerId: string, newPackage: PackageType, _reason?: string) => {
@@ -969,6 +1052,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     id: string;
     uid: string;
     model: 'Matte Black PVC' | 'Eco Bamboo' | 'Epoxy Metal' | 'Glossy Hybrid';
+    cardType?: CardType;
     assignedOwnerId?: string | null;
     programmedUrl?: string;
     writtenToChip?: boolean;
@@ -981,6 +1065,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : undefined;
 
     const ownerEmail = assignedOwner ? assignedOwner.email.trim().toLowerCase() : null;
+    const resolvedCardType: CardType | undefined = assignedOwner
+      ? cardData.cardType || assignedOwner.cardType || 'business'
+      : cardData.cardType;
     const programmedUrl =
       cardData.programmedUrl?.trim() ||
       (assignedOwner ? buildTapLinkCardUrl(sanitizedId) : undefined);
@@ -989,9 +1076,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: sanitizedId,
       uid: cardData.uid.trim(),
       model: cardData.model,
+      cardType: resolvedCardType,
       assignedOwnerId: assignedOwner ? assignedOwner.id : null,
       ownerUid: ownerEmail,
-      assignedBusinessName: assignedOwner ? assignedOwner.businessName : null,
+      assignedBusinessName: assignedOwner
+        ? resolvedCardType === 'personal'
+          ? assignedOwner.personalData?.fullName || assignedOwner.businessName
+          : assignedOwner.businessName
+        : null,
       programmedUrl,
       programmedAt: cardData.writtenToChip ? nowIso : undefined,
       writeStatus: cardData.writtenToChip
@@ -1015,10 +1107,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await updateDoc(doc(db, 'business_owners', assignedOwner.id), {
             assignedCardIds: nextCardIds
           });
-          await publishPublicPage(sanitizedId, {
-            ...assignedOwner,
-            assignedCardIds: nextCardIds
-          });
+          await publishPublicPage(
+            sanitizedId,
+            {
+              ...assignedOwner,
+              assignedCardIds: nextCardIds
+            },
+            resolvedCardType
+          );
         }
       } catch (err) {
         console.warn('Firestore setDoc failed:', err);
@@ -1055,7 +1151,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const assignCardToOwner = async (
     cardId: string,
     ownerId: string,
-    options?: { programmedUrl?: string; writtenToChip?: boolean }
+    options?: { programmedUrl?: string; writtenToChip?: boolean; cardType?: CardType }
   ) => {
     const card = nfcCards.find((c) => c.id === cardId);
     const owner = businessOwners.find((o) => o.id === ownerId);
@@ -1071,11 +1167,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nowIso = new Date().toISOString();
     const resolvedUrl = options?.programmedUrl?.trim() || buildTapLinkCardUrl(cardId);
     const written = Boolean(options?.writtenToChip);
+    const resolvedCardType: CardType = options?.cardType || card.cardType || owner.cardType || 'business';
 
     const cardUpdates: Partial<NfcCard> = cleanUndefined({
+      cardType: resolvedCardType,
       assignedOwnerId: owner.id,
       ownerUid: owner.email.trim().toLowerCase(),
-      assignedBusinessName: owner.businessName,
+      assignedBusinessName:
+        resolvedCardType === 'personal'
+          ? owner.personalData?.fullName || owner.businessName
+          : owner.businessName,
       programmedUrl: resolvedUrl,
       programmedAt: written ? nowIso : card.programmedAt,
       writeStatus: written ? 'Written' : 'Pending Write',
@@ -1094,7 +1195,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             assignedCardIds: (previousOwner.assignedCardIds || []).filter((id) => id !== cardId)
           }));
         }
-        await publishPublicPage(cardId, owner);
+        await publishPublicPage(cardId, owner, resolvedCardType);
       } catch (err) {
         console.warn('Firestore assign/program failed:', err);
         throw err;
@@ -1183,7 +1284,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (mergedOwner) {
       void syncOwnerPublicPages(mergedOwner);
     }
-    addToast('Business profile saved successfully.', 'success');
+    addToast('Card profile saved successfully.', 'success');
   };
 
   const updateUserProfile = async (updates: { displayName?: string; photoDataUrl?: string }) => {
@@ -1268,6 +1369,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearAuthError,
         isFirebaseConfigured,
         signInWithGoogle,
+        setRememberDevicePreference,
         switchGoogleAccount,
         recheckAccess,
         isRecheckingAccess,
@@ -1283,6 +1385,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveTab,
         activeAdminTab,
         setActiveAdminTab,
+        activeWorkspaceType,
+        selectWorkspaceType,
+        openWorkspacePicker,
         hasUnsavedProfileChanges,
         setHasUnsavedProfileChanges,
         isUnsavedModalOpen,
@@ -1302,6 +1407,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAssignCardTarget,
         isAddOwnerModalOpen,
         setIsAddOwnerModalOpen,
+        addOwnerDefaultType,
+        openAddOwnerModal,
         isAddCardModalOpen,
         setIsAddCardModalOpen,
         toasts,

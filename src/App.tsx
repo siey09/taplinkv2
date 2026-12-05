@@ -6,7 +6,6 @@ import { BottomNav } from './components/BottomNav';
 import { BusinessOwnersView } from './components/BusinessOwnersView';
 import { PackagesView } from './components/PackagesView';
 import { NfcCardsView } from './components/NfcCardsView';
-import { FeedbackView } from './components/FeedbackView';
 import { SuperadminMessagesView } from './components/SuperadminMessagesView';
 import { SettingsView } from './components/SettingsView';
 import { OwnerDetailDrawer } from './components/OwnerDetailDrawer';
@@ -28,55 +27,76 @@ import { AdminMessagesView } from './components/admin/AdminMessagesView';
 // Auth & Access Gate Views
 import { LoginPage } from './components/LoginPage';
 import { LockedScreen } from './components/LockedScreen';
+import { WorkspaceSelectorScreen } from './components/WorkspaceSelectorScreen';
 import { PublicCardLandingView } from './components/PublicCardLandingView';
 import { Radio, AlertCircle } from 'lucide-react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+
+const smoothEase: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const DashboardContent: React.FC = () => {
   const {
     currentRole,
     activeTab,
     activeAdminTab,
+    activeWorkspaceType,
     isUnsavedModalOpen,
     confirmDiscardAndNavigate,
     cancelAdminTabNavigation
   } = useApp();
 
+  const viewKey =
+    currentRole === 'superadmin'
+      ? `sa-${activeTab}`
+      : `bo-${activeWorkspaceType || 'business'}-${activeAdminTab}`;
+
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F6F6F7] text-[#111111] flex flex-col lg:flex-row">
       {/* Desktop Sidebar (lg screens) */}
       {currentRole === 'superadmin' ? <Sidebar /> : <AdminSidebar />}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
+      <div className="flex-1 flex flex-col lg:pl-[256px] min-w-0">
         <Header />
 
-        {/* Responsive Container with padding-bottom for mobile bottom navigation */}
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-36 lg:pb-16">
-          {/* 1. Superadmin Views */}
-          {currentRole === 'superadmin' && (
-            <>
-              {activeTab === 'owners' && <BusinessOwnersView />}
-              {activeTab === 'nfc-cards' && <NfcCardsView />}
-              {activeTab === 'messages' && <SuperadminMessagesView />}
-              {activeTab === 'settings' && <SettingsView />}
-            </>
-          )}
+        {/* Responsive Viewport with Fluid View Transitions */}
+        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9 max-w-6xl w-full mx-auto pb-28 lg:pb-16">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={viewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18, ease: smoothEase }}
+            >
+              {/* 1. Superadmin Views */}
+              {currentRole === 'superadmin' && (
+                <>
+                  {activeTab === 'owners' && <BusinessOwnersView mode="business" />}
+                  {activeTab === 'personal-cards' && <BusinessOwnersView mode="personal" />}
+                  {activeTab === 'nfc-cards' && <NfcCardsView />}
+                  {activeTab === 'messages' && <SuperadminMessagesView />}
+                  {activeTab === 'settings' && <SettingsView />}
+                </>
+              )}
 
-          {/* 2. Admin (Business Owner) Views */}
-          {currentRole === 'business_owner' && (
-            <>
-              {activeAdminTab === 'admin-profile' && <AdminProfileView />}
-              {activeAdminTab === 'admin-preview' && <AdminLandingPreviewView />}
-              {activeAdminTab === 'admin-analytics' && <AdminAnalyticsView />}
-              {activeAdminTab === 'admin-feedback' && <AdminFeedbackView />}
-              {activeAdminTab === 'admin-packages' && <PackagesView />}
-              {activeAdminTab === 'admin-messages' && <AdminMessagesView />}
-            </>
-          )}
+              {/* 2. Admin (Business Owner) Views */}
+              {currentRole === 'business_owner' && (
+                <>
+                  {activeAdminTab === 'admin-profile' && <AdminProfileView />}
+                  {activeAdminTab === 'admin-preview' && <AdminLandingPreviewView />}
+                  {activeAdminTab === 'admin-analytics' && <AdminAnalyticsView />}
+                  {activeAdminTab === 'admin-feedback' && <AdminFeedbackView />}
+                  {activeAdminTab === 'admin-packages' && <PackagesView />}
+                  {activeAdminTab === 'admin-messages' && <AdminMessagesView />}
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (lg:hidden) */}
+      {/* Floating Mobile Bottom Navigation Dock (lg:hidden) */}
       <BottomNav />
 
       {/* Global Interactive Overlays */}
@@ -88,57 +108,73 @@ const DashboardContent: React.FC = () => {
       <ProfileModal />
 
       {/* Global Unsaved Changes Guard Modal */}
-      {isUnsavedModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="unsaved-modal-title" className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-slate-800">
-            <div className="flex items-center gap-3 text-amber-600">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <h3 id="unsaved-modal-title" className="font-bold text-base text-slate-900">Unsaved Business Changes</h3>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              You have unsaved changes in your business editor. Would you like to discard them or stay and save?
-            </p>
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-end gap-2 text-xs">
-              <button
-                type="button"
-                onClick={cancelAdminTabNavigation}
-                className="w-full sm:w-auto px-4 py-2 border border-slate-300 rounded-xl hover:bg-slate-50 font-medium cursor-pointer"
-              >
-                Keep Editing
-              </button>
-              <button
-                type="button"
-                onClick={confirmDiscardAndNavigate}
-                className="w-full sm:w-auto px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-medium rounded-xl shadow-xs cursor-pointer"
-              >
-                Discard & Navigate
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {isUnsavedModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="unsaved-modal-title"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+              className="bg-white rounded-3xl ring-1 ring-black/[0.08] max-w-sm w-full p-6 shadow-2xl space-y-4 text-[#111111]"
+            >
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                <h3 id="unsaved-modal-title" className="font-semibold text-base tracking-tight">
+                  Unsaved changes
+                </h3>
+              </div>
+              <p className="text-sm text-neutral-500 leading-relaxed">
+                You have unsaved edits. Discard them or stay to save?
+              </p>
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={cancelAdminTabNavigation}
+                  className="px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Stay
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDiscardAndNavigate}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Discard
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
 
 const AuthGate: React.FC = () => {
-  const { authAccessState } = useApp();
+  const { authAccessState, currentRole, activeWorkspaceType } = useApp();
 
   if (authAccessState === 'loading') {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F6F6F7] flex flex-col items-center justify-center p-6">
         <div className="flex flex-col items-center text-center max-w-xs">
-          <div className="w-12 h-12 rounded-2xl bg-[#0B1329] flex items-center justify-center text-teal-400 shadow-sm">
-            <Radio className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-2xl bg-[#111111] flex items-center justify-center text-white shadow-sm">
+            <Radio className="w-5 h-5" />
           </div>
-          <p className="text-sm font-semibold text-slate-900 mt-4">TapLink</p>
-          <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-500">
-            <span
-              className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 border-t-teal-600 animate-spin"
-              aria-hidden="true"
-            />
-            <span>Verifying your TapLink workspace...</span>
-          </div>
+          <p className="text-sm font-semibold text-[#111111] mt-4 tracking-tight">TapLink</p>
+          <span
+            className="mt-3 w-4 h-4 rounded-full border-2 border-neutral-300 border-t-[#111111] animate-spin"
+            aria-label="Loading workspace"
+          />
         </div>
       </div>
     );
@@ -157,6 +193,10 @@ const AuthGate: React.FC = () => {
     return <LockedScreen />;
   }
 
+  if (currentRole === 'business_owner' && activeWorkspaceType === null) {
+    return <WorkspaceSelectorScreen />;
+  }
+
   return <DashboardContent />;
 };
 
@@ -167,13 +207,19 @@ export default function App() {
       : '';
 
   if (publicCardId) {
-    return <PublicCardLandingView cardId={publicCardId} />;
+    return (
+      <MotionConfig reducedMotion="user">
+        <PublicCardLandingView cardId={publicCardId} />
+      </MotionConfig>
+    );
   }
 
   return (
-    <AppProvider>
-      <AuthGate />
-      <ToastContainer />
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider>
+        <AuthGate />
+        <ToastContainer />
+      </AppProvider>
+    </MotionConfig>
   );
 }

@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { AnimatePresence, motion } from 'motion/react';
 import { Radio, AlertCircle, CheckCircle2, X, Loader2 } from 'lucide-react';
 
-type PortalPreference = 'owner' | 'superadmin';
 type LegalModalType = 'terms' | 'privacy' | null;
 
 export const LoginPage: React.FC = () => {
   const {
     signInWithGoogle,
+    setRememberDevicePreference,
     isFirebaseConfigured,
     authError,
     clearAuthError,
@@ -15,7 +16,6 @@ export const LoginPage: React.FC = () => {
     dismissLogoutNotice
   } = useApp();
 
-  const [portal, setPortal] = useState<PortalPreference>('owner');
   const [rememberDevice, setRememberDevice] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -31,10 +31,7 @@ export const LoginPage: React.FC = () => {
     dismissLogoutNotice();
     setIsLoading(true);
     try {
-      await signInWithGoogle({
-        rememberDevice,
-        preferredPortal: portal
-      });
+      await signInWithGoogle();
     } catch {
       setLocalError('Unable to open Google Sign-In. Please try again.');
     } finally {
@@ -50,36 +47,37 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 grid lg:grid-cols-12 selection:bg-teal-600 selection:text-white">
-      {/* Minimal Modern Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-6 bg-[#0B1329] text-white flex-col justify-between p-12 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 -right-28 w-96 h-96 rounded-full bg-teal-500/[0.08] blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-28 -left-24 w-80 h-80 rounded-full bg-sky-500/[0.06] blur-3xl"
-        />
-
+    <div className="min-h-screen bg-[#F6F6F7] text-[#111111] grid lg:grid-cols-12 selection:bg-[#111111] selection:text-white">
+      {/* Architectural Obsidian Showcase (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-6 bg-[#111111] text-white flex-col justify-between p-12 xl:p-16 relative overflow-hidden">
         {/* Wordmark */}
-        <div className="relative z-10 flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-400/25 flex items-center justify-center text-teal-300">
-            <Radio className="w-4 h-4" />
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-white/[0.08] ring-1 ring-white/[0.12] flex items-center justify-center text-white">
+            <Radio className="w-4 h-4" strokeWidth={2} />
           </div>
-          <span className="text-base font-bold tracking-tight">TapLink</span>
+          <span className="text-[15px] font-semibold tracking-[-0.02em]">TapLink</span>
         </div>
 
-        {/* Center Minimal NFC Card Visual */}
-        <div className="relative z-10 my-auto mx-auto w-full max-w-sm">
-          <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-[#0F172A] to-slate-950 border border-slate-700/70 p-7 aspect-[1.586/1] flex flex-col justify-between shadow-2xl">
+        {/* Center Matte Physical NFC Card */}
+        <div className="my-auto mx-auto w-full max-w-[380px]">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            whileHover={{ y: -4 }}
+            className="rounded-[24px] bg-[#19191C] ring-1 ring-white/[0.1] p-7 aspect-[1.586/1] flex flex-col justify-between shadow-[0_28px_70px_-12px_rgba(0,0,0,0.65)] transition-shadow"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-teal-400" />
-                <span className="text-sm font-semibold tracking-tight text-white">TapLink</span>
+                <span className="w-6 h-6 rounded-lg bg-white text-[#111111] flex items-center justify-center">
+                  <Radio className="w-3.5 h-3.5" strokeWidth={2.2} />
+                </span>
+                <span className="text-[13px] font-semibold tracking-[-0.01em] text-white">
+                  TapLink
+                </span>
               </div>
               <svg
-                className="w-6 h-6 text-slate-400"
+                className="w-5 h-5 text-white/45"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -95,135 +93,129 @@ export const LoginPage: React.FC = () => {
 
             <div className="flex items-end justify-between">
               <div>
-                <p className="text-base font-semibold tracking-tight text-white">
-                  Smart Business Card
+                <p className="text-[15px] font-medium tracking-[-0.015em] text-white">
+                  Smart Digital Card
                 </p>
-                <p className="text-xs text-slate-400 mt-0.5 font-mono">NFC · QR</p>
+                <p className="text-[11px] text-white/45 mt-1 font-mono tracking-wider uppercase">
+                  Business · Personal · NFC
+                </p>
               </div>
-              <span className="text-xs font-mono text-teal-300">taplink</span>
+              <span className="text-[11px] font-mono text-white/40">taplink.ph</span>
             </div>
-          </div>
+          </motion.div>
 
-          <h1 className="text-2xl xl:text-3xl font-bold tracking-tight text-white mt-8 [text-wrap:balance]">
-            Tap. Connect. Grow.
-          </h1>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-10 space-y-2.5"
+          >
+            <h1 className="text-[28px] xl:text-[32px] font-semibold tracking-[-0.03em] leading-[1.15] text-white [text-wrap:balance]">
+              One tap. Every connection.
+            </h1>
+            <p className="text-[13px] text-white/50 leading-relaxed max-w-[35ch]">
+              Manage your business card and personal digital card from one Google account.
+            </p>
+          </motion.div>
         </div>
 
         {/* Minimal Footer */}
-        <p className="relative z-10 text-xs text-slate-500">
-          © {new Date().getFullYear()} TapLink
-        </p>
+        <p className="text-xs text-white/35">© {new Date().getFullYear()} TapLink</p>
       </aside>
 
-      {/* Clean Modern Sign-In Panel */}
-      <main className="col-span-12 lg:col-span-6 flex flex-col justify-between bg-[#F8FAFC] lg:bg-white px-6 py-8 sm:px-10">
+      {/* Sign-In Surface */}
+      <main className="col-span-12 lg:col-span-6 flex flex-col justify-between bg-[#F6F6F7] lg:bg-white px-6 py-8 sm:px-10">
         {/* Mobile Wordmark */}
         <div className="flex items-center justify-center lg:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#0B1329] flex items-center justify-center text-teal-400">
-              <Radio className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-xl bg-[#111111] flex items-center justify-center text-white">
+              <Radio className="w-4 h-4" strokeWidth={2} />
             </div>
-            <span className="text-lg font-bold tracking-tight text-slate-900">TapLink</span>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111111]">
+              TapLink
+            </span>
           </div>
         </div>
 
         <div className="hidden lg:block" aria-hidden="true" />
 
-        {/* Auth Form */}
-        <div className="w-full max-w-[360px] mx-auto my-auto py-8">
-          <div className="bg-white lg:bg-transparent rounded-2xl lg:rounded-none border border-slate-200/80 lg:border-0 p-6 sm:p-8 lg:p-0 shadow-xs lg:shadow-none">
+        {/* Auth Card / Form */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-[368px] mx-auto my-auto py-8"
+        >
+          <div className="bg-white lg:bg-transparent rounded-3xl lg:rounded-none ring-1 ring-black/[0.06] lg:ring-0 shadow-[0_8px_30px_rgba(0,0,0,0.03)] lg:shadow-none p-7 sm:p-8 lg:p-0">
             <div className="text-center lg:text-left">
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+              <h2 className="text-[26px] font-semibold tracking-[-0.03em] text-[#111111]">
                 Sign in
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-[13px] text-[#71717A] mt-1.5">
                 Continue with your TapLink Google account
               </p>
             </div>
 
-            {/* Minimal Role Segmented Control */}
-            <div
-              role="tablist"
-              aria-label="Account role"
-              className="mt-6 grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={portal === 'owner'}
-                onClick={() => setPortal('owner')}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                  portal === 'owner'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Business Owner
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={portal === 'superadmin'}
-                onClick={() => setPortal('superadmin')}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                  portal === 'superadmin'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Admin
-              </button>
-            </div>
-
             {/* Signed-out Notice */}
-            {lastLogoutNotice && !displayedError && (
-              <div
-                role="status"
-                className="mt-4 px-3 py-2.5 rounded-xl bg-teal-50 border border-teal-200/80 text-teal-900 text-xs flex items-center gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
-                <span className="flex-1">{lastLogoutNotice}</span>
-                <button
-                  type="button"
-                  onClick={dismissLogoutNotice}
-                  aria-label="Dismiss"
-                  className="text-teal-700 hover:text-teal-900 cursor-pointer"
+            <AnimatePresence initial={false}>
+              {lastLogoutNotice && !displayedError && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  role="status"
+                  className="mt-5 px-3.5 py-2.5 rounded-2xl bg-[#F4F4F5] ring-1 ring-black/[0.06] text-[#111111] text-xs flex items-center gap-2.5"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="flex-1">{lastLogoutNotice}</span>
+                  <button
+                    type="button"
+                    onClick={dismissLogoutNotice}
+                    aria-label="Dismiss"
+                    className="text-[#71717A] hover:text-[#111111] cursor-pointer p-0.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Error Alert */}
-            {displayedError && (
-              <div
-                role="alert"
-                className="mt-4 px-3 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start gap-2"
-              >
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                <span className="flex-1 leading-relaxed">{displayedError}</span>
-                <button
-                  type="button"
-                  onClick={dismissErrors}
-                  aria-label="Dismiss"
-                  className="text-red-600 hover:text-red-800 cursor-pointer"
+            <AnimatePresence initial={false}>
+              {displayedError && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  role="alert"
+                  className="mt-5 px-3.5 py-2.5 rounded-2xl bg-red-50 ring-1 ring-red-200/70 text-red-900 text-xs flex items-start gap-2.5"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span className="flex-1 leading-relaxed">{displayedError}</span>
+                  <button
+                    type="button"
+                    onClick={dismissErrors}
+                    aria-label="Dismiss"
+                    className="text-red-600 hover:text-red-800 cursor-pointer p-0.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Primary Google CTA */}
-            <div className="mt-6 space-y-4">
-              <button
+            <div className="mt-7 space-y-4">
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.985 }}
                 onClick={handleGoogleSignIn}
                 disabled={isLoading}
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-semibold text-sm flex items-center justify-center gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:opacity-65 disabled:cursor-not-allowed"
+                className="w-full min-h-[50px] px-4 py-3 rounded-2xl bg-[#111111] hover:bg-[#222222] text-white font-medium text-[14px] flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-teal-300 shrink-0" />
+                    <Loader2 className="w-4 h-4 animate-spin text-white/80 shrink-0" />
                     <span>Signing in...</span>
                   </>
                 ) : (
@@ -251,28 +243,32 @@ export const LoginPage: React.FC = () => {
                     <span className="whitespace-nowrap">Continue with Google</span>
                   </>
                 )}
-              </button>
+              </motion.button>
 
-              <label className="flex items-center gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
+              <label className="flex items-center gap-2.5 text-xs text-[#71717A] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={rememberDevice}
-                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberDevice(checked);
+                    setRememberDevicePreference(checked);
+                  }}
                   disabled={isLoading}
-                  className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600 cursor-pointer"
+                  className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
                 />
-                <span>Keep me signed in</span>
+                <span>Keep me signed in on this device</span>
               </label>
             </div>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Quiet Minimal Footer */}
-        <footer className="flex items-center justify-center gap-3 text-xs text-slate-400">
+        {/* Minimal Footer */}
+        <footer className="flex items-center justify-center gap-3 text-xs text-[#A1A1AA]">
           <button
             type="button"
             onClick={() => setLegalModal('terms')}
-            className="hover:text-slate-700 cursor-pointer"
+            className="hover:text-[#111111] transition-colors cursor-pointer"
           >
             Terms
           </button>
@@ -280,58 +276,71 @@ export const LoginPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setLegalModal('privacy')}
-            className="hover:text-slate-700 cursor-pointer"
+            className="hover:text-[#111111] transition-colors cursor-pointer"
           >
             Privacy
           </button>
         </footer>
       </main>
 
-      {/* Concise Legal Modal */}
-      {legalModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setLegalModal(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="legal-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4"
+      {/* Legal Modal */}
+      <AnimatePresence>
+        {legalModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setLegalModal(null)}
           >
-            <div className="flex items-center justify-between">
-              <h3 id="legal-modal-title" className="text-sm font-bold text-slate-900">
-                {legalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                aria-label="Close"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="legal-modal-title"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white ring-1 ring-black/[0.08] rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h3
+                  id="legal-modal-title"
+                  className="text-[15px] font-semibold tracking-[-0.01em] text-[#111111]"
+                >
+                  {legalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setLegalModal(null)}
+                  aria-label="Close"
+                  className="w-8 h-8 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {legalModal === 'terms'
-                ? 'TapLink access is limited to registered business owners and authorized administrators. Owners are responsible for keeping their business profile and links accurate.'
-                : 'TapLink uses Google Sign-In strictly to verify your identity and load your authorized workspace. Signing out clears local cached session data on this device.'}
-            </p>
+              <p className="text-[13px] text-[#71717A] leading-relaxed">
+                {legalModal === 'terms'
+                  ? 'TapLink access is limited to registered card holders and authorized administrators. Account holders are responsible for keeping their business and personal profiles accurate.'
+                  : 'TapLink uses Google Sign-In strictly to verify your identity and load your authorized workspace. Signing out clears local cached session data on this device.'}
+              </p>
 
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setLegalModal(null)}
+                  className="px-4 py-2 rounded-xl bg-[#111111] hover:bg-[#222222] text-white text-xs font-medium cursor-pointer transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

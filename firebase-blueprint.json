@@ -2,11 +2,12 @@
   "entities": {
     "BusinessOwner": {
       "title": "BusinessOwner",
-      "description": "Business owner profile and configuration",
+      "description": "Business or personal NFC card owner profile and configuration",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
         "uid": { "type": "string", "maxLength": 128 },
+        "cardType": { "type": "string", "enum": ["business", "personal"] },
         "name": { "type": "string", "maxLength": 128 },
         "email": { "type": "string", "format": "email", "maxLength": 128 },
         "businessName": { "type": "string", "maxLength": 128 },
@@ -15,7 +16,8 @@
         "logoUrl": { "type": "string", "maxLength": 512 },
         "package": { "type": "string", "enum": ["Package 1", "Package 2", "Package 3"] },
         "status": { "type": "string", "enum": ["Active", "Suspended"] },
-        "signupDate": { "type": "string", "maxLength": 32 }
+        "signupDate": { "type": "string", "maxLength": 32 },
+        "personalData": { "type": "object" }
       },
       "required": ["id", "name", "email", "businessName", "package", "status"]
     },
@@ -37,17 +39,19 @@
     },
     "PublicLandingPage": {
       "title": "PublicLandingPage",
-      "description": "Public customer-facing business landing page published per NFC card without private owner PII",
+      "description": "Public customer-facing business or personal landing page published per NFC card without private owner PII",
       "type": "object",
       "properties": {
         "cardId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "ownerId": { "type": "string", "maxLength": 128 },
+        "cardType": { "type": "string", "enum": ["business", "personal"] },
         "businessName": { "type": "string", "maxLength": 128 },
         "category": { "type": "string", "maxLength": 64 },
         "tagline": { "type": "string", "maxLength": 256 },
         "logoUrl": { "type": "string", "maxLength": 512 },
         "package": { "type": "string", "enum": ["Package 1", "Package 2", "Package 3"] },
         "status": { "type": "string", "enum": ["Active", "Suspended"] },
+        "personalData": { "type": "object" },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["cardId", "ownerId", "businessName", "package", "status"]

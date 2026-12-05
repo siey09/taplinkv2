@@ -1,17 +1,10 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import {
-  MessageSquareQuote,
-  Star,
-  Sparkles,
-  Radio,
-  QrCode,
-  CheckCircle2,
-  Info
-} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { MessageSquareQuote, Star, Sparkles, X } from 'lucide-react';
 
 export const AdminFeedbackView: React.FC = () => {
-  const { currentAdminBusinessOwner, feedbackList } = useApp();
+  const { currentAdminBusinessOwner, activeWorkspaceType, feedbackList } = useApp();
 
   const [ratingFilter, setRatingFilter] = useState<string>('All');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
@@ -24,13 +17,21 @@ export const AdminFeedbackView: React.FC = () => {
   const owner = currentAdminBusinessOwner;
   if (!owner) return null;
 
-  // Filter feedback strictly for this business owner only
+  const isPersonal = activeWorkspaceType === 'personal';
   const businessFeedbacks = feedbackList.filter((fb) => fb.ownerId === owner.id);
+  const averageRating =
+    !isPersonal && businessFeedbacks.length > 0
+      ? (businessFeedbacks.reduce((acc, f) => acc + f.rating, 0) / businessFeedbacks.length).toFixed(
+          1
+        )
+      : null;
 
-  const filteredFeedbacks = businessFeedbacks.filter((fb) => {
-    if (ratingFilter === 'All') return true;
-    return fb.rating === parseInt(ratingFilter, 10);
-  });
+  const filteredFeedbacks = isPersonal
+    ? businessFeedbacks
+    : businessFeedbacks.filter((fb) => {
+        if (ratingFilter === 'All') return true;
+        return fb.rating === parseInt(ratingFilter, 10);
+      });
 
   const handleGenerateAi = () => {
     if (businessFeedbacks.length === 0) return;
@@ -41,144 +42,166 @@ export const AdminFeedbackView: React.FC = () => {
       setAiSummary({
         totalAnalyzed: businessFeedbacks.length,
         averageRating: parseFloat(avg.toFixed(1)),
-        summaryText: `Based on ${businessFeedbacks.length} submitted feedback items, the overall rating is ${avg.toFixed(1)}/5. Customers appreciate the service and fast interaction using the NFC card.`
+        summaryText: `Average score is ${avg.toFixed(1)}/5 across ${businessFeedbacks.length} ${
+          businessFeedbacks.length === 1 ? 'response' : 'responses'
+        }.`
       });
       setIsGeneratingAi(false);
-    }, 500);
+    }, 300);
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      {/* Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="max-w-4xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Private Feedback Inbox
+          <h1 className="text-[26px] sm:text-[30px] font-semibold text-[#111111] tracking-[-0.03em] leading-tight">
+            {isPersonal ? 'Contacts & Notes' : 'Feedback'}
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Private messages and ratings sent directly by your customers from your landing page.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {businessFeedbacks.length > 0 && (
-            <button
-              type="button"
-              onClick={handleGenerateAi}
-              disabled={isGeneratingAi}
-              className="px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-              <span>{isGeneratingAi ? 'Analyzing...' : 'AI Summary'}</span>
-            </button>
+          {isPersonal ? (
+            businessFeedbacks.length > 0 && (
+              <p className="text-[13px] text-[#71717A] mt-1 tabular-nums">
+                {businessFeedbacks.length}{' '}
+                {businessFeedbacks.length === 1 ? 'contact note' : 'contact notes'}
+              </p>
+            )
+          ) : (
+            averageRating && (
+              <p className="text-[13px] text-[#71717A] mt-1 tabular-nums">
+                {averageRating} avg · {businessFeedbacks.length}{' '}
+                {businessFeedbacks.length === 1 ? 'note' : 'notes'}
+              </p>
+            )
           )}
         </div>
+
+        {!isPersonal && businessFeedbacks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-1 bg-[#EFEFF1] rounded-full gap-0.5">
+              {['All', '5', '4', '3', '2', '1'].map((val) => {
+                const active = ratingFilter === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setRatingFilter(val)}
+                    className={`relative px-2.5 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                      active ? 'text-[#111111]' : 'text-[#71717A] hover:text-[#111111]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="feedback-rating-pill"
+                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 bg-white rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      />
+                    )}
+                    <span className="relative z-10">{val === 'All' ? 'All' : `${val}★`}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={handleGenerateAi}
+              disabled={isGeneratingAi}
+              className="px-3.5 py-2 text-xs font-medium text-[#111111] bg-white hover:bg-[#FAFAFA] ring-1 ring-black/[0.08] rounded-full transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#111111]" />
+              <span>{isGeneratingAi ? 'Summarizing...' : 'Summary'}</span>
+            </motion.button>
+          </div>
+        )}
       </div>
 
-      {/* AI Summary Banner if generated */}
-      {aiSummary && (
-        <div className="p-4 rounded-2xl bg-teal-50/80 border border-teal-200/90 text-xs space-y-2">
-          <div className="flex items-center gap-2 text-teal-900 font-bold">
-            <Sparkles className="w-4 h-4 text-teal-600" />
-            <span>Assistive AI Feedback Insights</span>
-          </div>
-          <p className="text-slate-700 leading-relaxed text-xs">
-            {aiSummary.summaryText}
-          </p>
-          <div className="text-[11px] text-teal-800 font-mono">
-            Analyzed: {aiSummary.totalAnalyzed} messages · Average Rating: {aiSummary.averageRating} / 5
-          </div>
-        </div>
-      )}
+      {/* Summary Banner */}
+      <AnimatePresence>
+        {!isPersonal && aiSummary && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+            className="px-5 py-4 rounded-2xl bg-[#111111] text-white flex items-center justify-between gap-4 shadow-sm"
+          >
+            <p className="text-[13px] font-medium">{aiSummary.summaryText}</p>
+            <button
+              type="button"
+              onClick={() => setAiSummary(null)}
+              className="text-white/60 hover:text-white p-1 rounded-full cursor-pointer shrink-0 transition-colors"
+              aria-label="Dismiss summary"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Filter Bar */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex items-center justify-between gap-3 text-xs">
-        <span className="text-slate-600 font-medium">
-          {businessFeedbacks.length} total messages
-        </span>
-
-        <select
-          value={ratingFilter}
-          onChange={(e) => setRatingFilter(e.target.value)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono"
-        >
-          <option value="All">All Ratings</option>
-          <option value="5">5 Stars</option>
-          <option value="4">4 Stars</option>
-          <option value="3">3 Stars</option>
-          <option value="2">2 Stars</option>
-          <option value="1">1 Star</option>
-        </select>
-      </div>
-
-      {/* Feedback Messages or Zero State */}
+      {/* List / Empty State */}
       {businessFeedbacks.length === 0 ? (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-10 text-center shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 text-teal-600 mx-auto flex items-center justify-center mb-3">
-            <MessageSquareQuote className="w-7 h-7" />
+        <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl py-16 px-6 text-center">
+          <div className="w-11 h-11 rounded-2xl bg-[#F4F4F5] mx-auto mb-3.5 flex items-center justify-center">
+            <MessageSquareQuote className="w-5 h-5 text-[#71717A]" strokeWidth={1.7} />
           </div>
-          <h2 className="text-base font-bold text-slate-900">
-            No Private Feedback Yet
-          </h2>
-          <p className="text-xs text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-            Honest ratings and messages will appear here when customers submit them through your landing page.
+          <p className="text-sm font-semibold text-[#111111]">
+            {isPersonal ? 'No contact notes yet' : 'No feedback yet'}
+          </p>
+          <p className="text-xs text-[#71717A] mt-1">
+            {isPersonal
+              ? 'Notes shared from your Personal Card appear here.'
+              : 'Customer notes appear here.'}
           </p>
         </div>
       ) : filteredFeedbacks.length === 0 ? (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-8 text-center shadow-xs">
-          <p className="text-sm font-semibold text-slate-800">No feedback found for this rating</p>
-          <p className="text-xs text-slate-500 mt-1">Select "All Ratings" to view all feedback.</p>
+        <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl py-12 px-6 text-center">
+          <p className="text-sm text-[#71717A]">No feedback with {ratingFilter} stars.</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl divide-y divide-black/[0.05] overflow-hidden">
           {filteredFeedbacks.map((fb) => (
-            <div
-              key={fb.id}
-              className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-2.5"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <div>
-                  <span className="font-bold text-slate-900 text-xs sm:text-sm">
-                    {fb.customerName || 'Anonymous Customer'}
+            <article key={fb.id} className="p-6 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-semibold text-[#111111] truncate">
+                    {fb.customerName || 'Anonymous'}
                   </span>
                   {fb.customerContact && (
-                    <span className="text-[11px] text-slate-400 font-mono ml-2">
+                    <span className="text-xs text-[#71717A] truncate">
                       · {fb.customerContact}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-3.5 h-3.5 ${
-                          star <= fb.rating
-                            ? 'text-amber-400 fill-amber-400'
-                            : 'text-slate-200'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <span className="text-[11px] text-slate-400 font-mono tabular-nums">
-                    {fb.createdAt}
-                  </span>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {!isPersonal && (
+                    <div
+                      className="flex items-center gap-0.5"
+                      aria-label={`${fb.rating} out of 5 stars`}
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`w-3.5 h-3.5 ${
+                            star <= fb.rating
+                              ? 'text-amber-400 fill-amber-400'
+                              : 'text-[#E4E4E7]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <span className="text-xs text-[#A1A1AA] tabular-nums">{fb.createdAt}</span>
                 </div>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed bg-slate-50/60 p-3 rounded-xl border border-slate-100">
-                "{fb.comment}"
+              <p className="text-[14px] text-[#3F3F46] leading-relaxed max-w-[68ch]">
+                {fb.comment}
               </p>
 
-              <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                <span className="flex items-center gap-1">
-                  <Radio className="w-3.5 h-3.5 text-teal-600" />
-                  <span>NFC Tap Submission</span>
-                </span>
-                <span className="text-teal-700 font-medium">Verified Message</span>
-              </div>
-            </div>
+              {fb.channel && <p className="text-[11px] text-[#A1A1AA]">{fb.channel}</p>}
+            </article>
           ))}
         </div>
       )}

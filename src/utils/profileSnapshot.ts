@@ -1,6 +1,7 @@
-import { BusinessOwner, Package2Data } from '../types';
+import { BusinessOwner, CardType, PersonalProfileData } from '../types';
 
 export interface ProfileDraftParams {
+  cardType: CardType;
   businessName: string;
   tagline: string;
   category: string;
@@ -18,6 +19,7 @@ export interface ProfileDraftParams {
     instagram?: boolean;
     tiktok?: boolean;
     viber?: boolean;
+    whatsapp?: boolean;
     website?: boolean;
   };
   quickContacts: {
@@ -36,9 +38,50 @@ export interface ProfileDraftParams {
     sunday?: string;
   };
   displayMode: string;
+  personalData?: PersonalProfileData;
 }
 
+const normalizePersonalData = (p?: PersonalProfileData) => ({
+  theme: p?.theme || 'minimal',
+  photoUrl: (p?.photoUrl || '').trim(),
+  fullName: (p?.fullName || '').trim(),
+  nickname: (p?.nickname || '').trim(),
+  headline: (p?.headline || '').trim(),
+  statusNote: (p?.statusNote || '').trim(),
+  interests: (p?.interests || []).map((t) => t.trim()).filter(Boolean),
+  jobTitle: (p?.jobTitle || '').trim(),
+  company: (p?.company || '').trim(),
+  location: (p?.location || '').trim(),
+  bio: (p?.bio || '').trim(),
+  phone: (p?.phone || '').trim(),
+  email: (p?.email || '').trim(),
+  pronouns: (p?.pronouns || '').trim(),
+  whatsappNumber: (p?.whatsappNumber || '').trim(),
+  viberNumber: (p?.viberNumber || '').trim(),
+  messengerUrl: (p?.messengerUrl || '').trim(),
+  instagramUrl: (p?.instagramUrl || '').trim(),
+  tiktokUrl: (p?.tiktokUrl || '').trim(),
+  facebookUrl: (p?.facebookUrl || '').trim(),
+  threadsUrl: (p?.threadsUrl || '').trim(),
+  xUrl: (p?.xUrl || '').trim(),
+  youtubeUrl: (p?.youtubeUrl || '').trim(),
+  spotifyUrl: (p?.spotifyUrl || '').trim(),
+  telegramUrl: (p?.telegramUrl || '').trim(),
+  discordHandle: (p?.discordHandle || '').trim(),
+  snapchatUrl: (p?.snapchatUrl || '').trim(),
+  linkedinUrl: (p?.linkedinUrl || '').trim(),
+  githubUrl: (p?.githubUrl || '').trim(),
+  portfolioUrl: (p?.portfolioUrl || '').trim(),
+  customLinks: (p?.customLinks || []).map((l) => ({
+    id: l.id,
+    label: (l.label || '').trim(),
+    url: (l.url || '').trim(),
+    subtitle: (l.subtitle || '').trim()
+  }))
+});
+
 export const getProfileSnapshot = (params: ProfileDraftParams) => ({
+  cardType: params.cardType || 'business',
   businessName: (params.businessName || '').trim(),
   tagline: (params.tagline || '').trim(),
   category: (params.category || '').trim(),
@@ -56,6 +99,7 @@ export const getProfileSnapshot = (params: ProfileDraftParams) => ({
     instagram: Boolean(params.enabledButtons?.instagram),
     tiktok: Boolean(params.enabledButtons?.tiktok),
     viber: Boolean(params.enabledButtons?.viber),
+    whatsapp: Boolean(params.enabledButtons?.whatsapp),
     website: Boolean(params.enabledButtons?.website)
   },
   quickContacts: {
@@ -73,7 +117,8 @@ export const getProfileSnapshot = (params: ProfileDraftParams) => ({
     saturday: (params.businessHours?.saturday || '').trim(),
     sunday: (params.businessHours?.sunday || '').trim()
   },
-  displayMode: params.displayMode || 'menu'
+  displayMode: params.displayMode || 'menu',
+  personalData: normalizePersonalData(params.personalData)
 });
 
 export const getOwnerSnapshot = (o: BusinessOwner) => {
@@ -91,6 +136,7 @@ export const getOwnerSnapshot = (o: BusinessOwner) => {
     sunday: 'Closed'
   };
   return getProfileSnapshot({
+    cardType: o.cardType || 'business',
     businessName: o.businessName,
     tagline: o.tagline,
     category: o.category,
@@ -105,6 +151,7 @@ export const getOwnerSnapshot = (o: BusinessOwner) => {
     enabledButtons: o.enabledButtons,
     quickContacts: qc,
     businessHours: bh,
-    displayMode: initialMode
+    displayMode: initialMode,
+    personalData: o.personalData
   });
 };

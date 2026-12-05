@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { X, Camera, ShieldCheck, Mail, Loader2, Check } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { X, Camera, Loader2 } from 'lucide-react';
 
 export const ProfileModal: React.FC = () => {
   const {
@@ -26,14 +27,12 @@ export const ProfileModal: React.FC = () => {
     }
   }, [userProfile, currentUser, isProfileModalOpen]);
 
-  if (!isProfileModalOpen || !currentUser) return null;
-
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setErrorMsg('Please upload a valid JPG, PNG, or WebP image.');
+      setErrorMsg('Use JPG, PNG, or WebP.');
       return;
     }
 
@@ -49,7 +48,6 @@ export const ProfileModal: React.FC = () => {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        // Center square crop
         let sourceWidth = img.width;
         let sourceHeight = img.height;
         let sourceX = 0;
@@ -63,9 +61,18 @@ export const ProfileModal: React.FC = () => {
           sourceHeight = sourceWidth;
         }
 
-        ctx.drawImage(img, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetSize, targetSize);
+        ctx.drawImage(
+          img,
+          sourceX,
+          sourceY,
+          sourceWidth,
+          sourceHeight,
+          0,
+          0,
+          targetSize,
+          targetSize
+        );
 
-        // Compress to WebP or JPEG under 350KB
         let quality = 0.85;
         let dataUrl = canvas.toDataURL('image/webp', quality);
         while (dataUrl.length > 350000 && quality > 0.4) {
@@ -87,7 +94,7 @@ export const ProfileModal: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!displayName.trim()) {
-      setErrorMsg('Display name cannot be empty.');
+      setErrorMsg('Display name is required.');
       return;
     }
 
@@ -101,131 +108,132 @@ export const ProfileModal: React.FC = () => {
       });
       setIsProfileModalOpen(false);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to save profile. Please try again.');
+      setErrorMsg(err.message || 'Could not save changes.');
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/70">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">User Account Profile</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsProfileModalOpen(false)}
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
+    <AnimatePresence>
+      {isProfileModalOpen && currentUser && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onClick={() => setIsProfileModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="account-modal-title"
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white ring-1 ring-black/[0.08] rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSave} className="p-5 overflow-y-auto space-y-4 text-xs">
-          {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs leading-relaxed">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Profile Photo Section */}
-          <div className="flex flex-col items-center justify-center py-2">
-            <div className="relative group">
-              <div className="w-24 h-24 rounded-full overflow-hidden bg-slate-100 border-2 border-slate-200 flex items-center justify-center shadow-xs">
-                {photoDataUrl ? (
-                  <img src={photoDataUrl} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="font-bold text-xl text-slate-600 font-mono">
-                    {currentUser.avatarText || displayName.slice(0, 2).toUpperCase() || 'U'}
-                  </span>
-                )}
-              </div>
-              <label
-                htmlFor="profile-avatar-input"
-                className="absolute bottom-0 right-0 w-8 h-8 bg-teal-600 hover:bg-teal-500 text-white rounded-full flex items-center justify-center shadow-md cursor-pointer transition-colors"
-                title="Change photo"
+            <div className="px-6 py-4 border-b border-black/[0.05] flex items-center justify-between shrink-0">
+              <h2
+                id="account-modal-title"
+                className="text-[15px] font-semibold tracking-[-0.015em] text-[#111111]"
               >
-                <Camera className="w-4 h-4" />
-                <input
-                  id="profile-avatar-input"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-              </label>
+                Account
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(false)}
+                className="w-8 h-8 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] flex items-center justify-center transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          </div>
 
-          {/* Display Name */}
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">Display Name</label>
-            <div className="relative">
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                maxLength={64}
-                required
-                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 font-medium"
-                placeholder="Your Name"
-              />
-            </div>
-          </div>
-
-          {/* Read-Only Google Email */}
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">Google Account Email (Read-only)</label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <Mail className="w-4 h-4" />
-              </span>
-              <input
-                type="email"
-                value={currentUser.email}
-                disabled
-                className="w-full pl-9 pr-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 cursor-not-allowed font-mono text-[11px]"
-              />
-            </div>
-          </div>
-
-          {/* Read-Only Role */}
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">Assigned Platform Role (Read-only)</label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <ShieldCheck className="w-4 h-4" />
-              </span>
-              <input
-                type="text"
-                value={currentUser.role === 'superadmin' ? 'Superadmin' : 'Business Owner'}
-                disabled
-                className="w-full pl-9 pr-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed font-medium capitalize"
-              />
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-10 h-10 bg-teal-600 hover:bg-teal-500 text-white rounded-xl transition-colors flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-50"
-              title="Save Changes"
-            >
-              {isSaving ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <Check className="w-5 h-5" />
+            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-5">
+              {errorMsg && (
+                <div className="p-3 bg-red-50 ring-1 ring-red-200/70 text-red-700 rounded-2xl text-xs">
+                  {errorMsg}
+                </div>
               )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+
+              {/* Avatar */}
+              <div className="flex flex-col items-center">
+                <div className="relative">
+                  <div className="w-20 h-20 rounded-full overflow-hidden bg-[#111111] text-white flex items-center justify-center ring-1 ring-black/10">
+                    {photoDataUrl ? (
+                      <img
+                        src={photoDataUrl}
+                        alt="Profile"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="font-semibold text-lg">
+                        {currentUser.avatarText || displayName.slice(0, 2).toUpperCase() || 'U'}
+                      </span>
+                    )}
+                  </div>
+                  <label
+                    htmlFor="profile-avatar-input"
+                    className="absolute -bottom-1 -right-1 w-8 h-8 bg-white ring-1 ring-black/[0.1] hover:bg-[#F4F4F5] text-[#111111] rounded-full flex items-center justify-center shadow-xs cursor-pointer transition-colors"
+                    title="Change photo"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <input
+                      id="profile-avatar-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handleFileChange}
+                    />
+                  </label>
+                </div>
+                <p className="text-xs text-[#71717A] font-mono mt-3">{currentUser.email}</p>
+                <p className="text-[11px] text-[#A1A1AA] mt-0.5">
+                  {currentUser.role === 'superadmin' ? 'Superadmin' : 'Business Owner'}
+                </p>
+              </div>
+
+              {/* Display Name */}
+              <div>
+                <label className="block text-xs font-medium text-[#71717A] mb-1.5">Name</label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  maxLength={64}
+                  required
+                  className="w-full px-3.5 py-2.5 bg-[#F4F4F5] border border-transparent rounded-xl text-[14px] text-[#111111] placeholder:text-[#A1A1AA] focus:bg-white focus:outline-none focus:border-black/20 focus:ring-2 focus:ring-black/[0.04] transition-all"
+                  placeholder="Your name"
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsProfileModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] rounded-full transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-5 py-2 bg-[#111111] hover:bg-[#222222] text-white text-xs font-medium rounded-full transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSaving ? 'Saving...' : 'Save'}</span>
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

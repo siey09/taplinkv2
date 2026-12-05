@@ -52,8 +52,10 @@ service cloud.firestore {
         isSignedIn() &&
         ownerEmail == request.auth.token.email &&
         request.resource.data.email == request.auth.token.email &&
+        (!('cardType' in request.resource.data) || request.resource.data.cardType in ['business', 'personal']) &&
+        (!('personalData' in request.resource.data) || request.resource.data.personalData is map) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'businessName', 'category', 'tagline', 'logoUrl', 'socialLinks', 'enabledButtons', 'updatedAt', 'package2Data', 'analytics'
+          'cardType', 'businessName', 'category', 'tagline', 'logoUrl', 'socialLinks', 'enabledButtons', 'updatedAt', 'package2Data', 'personalData', 'analytics'
         ])
       );
     }
@@ -73,9 +75,10 @@ service cloud.firestore {
       function isValidPublicPage() {
         let d = request.resource.data;
         return d.keys().hasAll(['cardId', 'ownerId', 'businessName', 'category', 'tagline', 'logoUrl', 'package', 'status', 'socialLinks', 'enabledButtons', 'updatedAt']) &&
-          d.keys().hasOnly(['cardId', 'ownerId', 'businessName', 'category', 'tagline', 'logoUrl', 'package', 'status', 'socialLinks', 'enabledButtons', 'package2Data', 'updatedAt']) &&
+          d.keys().hasOnly(['cardId', 'ownerId', 'cardType', 'businessName', 'category', 'tagline', 'logoUrl', 'package', 'status', 'socialLinks', 'enabledButtons', 'package2Data', 'personalData', 'updatedAt']) &&
           d.cardId == cardId &&
           d.ownerId is string && d.ownerId.size() > 0 && d.ownerId.size() <= 128 &&
+          (!('cardType' in d) || d.cardType in ['business', 'personal']) &&
           d.businessName is string && d.businessName.size() <= 128 &&
           d.category is string && d.category.size() <= 64 &&
           d.tagline is string && d.tagline.size() <= 256 &&
@@ -84,6 +87,7 @@ service cloud.firestore {
           d.status in ['Active', 'Suspended'] &&
           d.socialLinks is map &&
           d.enabledButtons is map &&
+          (!('personalData' in d) || d.personalData is map) &&
           d.updatedAt is string && d.updatedAt.size() <= 64;
       }
       allow get: if isValidCardId(cardId);

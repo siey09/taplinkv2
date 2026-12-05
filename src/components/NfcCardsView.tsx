@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { NfcCard } from '../types';
+import { CardType, NfcCard } from '../types';
 import {
   buildTapLinkCardUrl,
   getWebNfcAvailability,
   scanNfcTag,
   writeUrlToNfcTag
 } from '../utils/webNfc';
+import { QRCodeSVG } from 'qrcode.react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   CreditCard,
   Radio,
@@ -19,7 +21,8 @@ import {
   ExternalLink,
   Loader2,
   ScanLine,
-  Smartphone
+  Smartphone,
+  QrCode
 } from 'lucide-react';
 
 export const NfcCardsView: React.FC = () => {
@@ -37,14 +40,18 @@ export const NfcCardsView: React.FC = () => {
   // Program / Assign Modal State
   const [programCard, setProgramCard] = useState<NfcCard | null>(null);
   const [selectedOwnerId, setSelectedOwnerId] = useState('');
+  const [selectedCardType, setSelectedCardType] = useState<CardType>('business');
   const [targetUrl, setTargetUrl] = useState('');
+  const [showProgramQr, setShowProgramQr] = useState(false);
   const [writeState, setWriteState] = useState<'idle' | 'writing' | 'success'>('idle');
   const [writeError, setWriteError] = useState<string | null>(null);
   const [isSavingOnly, setIsSavingOnly] = useState(false);
 
   // Quick Scan Modal State
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
-  const [scanState, setScanState] = useState<'starting' | 'scanning' | 'found' | 'error'>('starting');
+  const [scanState, setScanState] = useState<'starting' | 'scanning' | 'found' | 'error'>(
+    'starting'
+  );
   const [scannedUid, setScannedUid] = useState<string>('');
   const [scannedUrl, setScannedUrl] = useState<string | null>(null);
   const [scannedBlank, setScannedBlank] = useState(false);
@@ -58,6 +65,19 @@ export const NfcCardsView: React.FC = () => {
       abortRef.current?.abort();
     };
   }, []);
+
+  const writtenCount = useMemo(
+    () => nfcCards.filter((c) => c.writeStatus === 'Written').length,
+    [nfcCards]
+  );
+  const unassignedCount = useMemo(
+    () => nfcCards.filter((c) => c.status === 'Unassigned').length,
+    [nfcCards]
+  );
+  const activeCount = useMemo(
+    () => nfcCards.filter((c) => c.status === 'Active').length,
+    [nfcCards]
+  );
 
   const filteredCards = nfcCards.filter((card) => {
     const q = searchQuery.toLowerCase().trim();
@@ -76,8 +96,12 @@ export const NfcCardsView: React.FC = () => {
     abortRef.current?.abort();
     abortRef.current = null;
     setProgramCard(card);
-    setSelectedOwnerId(card.assignedOwnerId || businessOwners[0]?.id || '');
+    const defaultOwnerId = card.assignedOwnerId || businessOwners[0]?.id || '';
+    const defaultOwner = businessOwners.find((o) => o.id === defaultOwnerId);
+    setSelectedOwnerId(defaultOwnerId);
+    setSelectedCardType(card.cardType || defaultOwner?.cardType || 'business');
     setTargetUrl(card.programmedUrl || buildTapLinkCardUrl(card.id));
+    setShowProgramQr(false);
     setWriteState('idle');
     setWriteError(null);
   };
@@ -86,6 +110,7 @@ export const NfcCardsView: React.FC = () => {
     abortRef.current?.abort();
     abortRef.current = null;
     setProgramCard(null);
+    setShowProgramQr(false);
     setWriteState('idle');
     setWriteError(null);
   };
@@ -105,7 +130,8 @@ export const NfcCardsView: React.FC = () => {
       abortRef.current = null;
       await assignCardToOwner(programCard.id, selectedOwnerId, {
         programmedUrl: finalUrl,
-        writtenToChip: true
+        writtenToChip: true,
+        cardType: selectedCardType
       });
       setWriteState('success');
     } catch (err: any) {
@@ -128,7 +154,8 @@ export const NfcCardsView: React.FC = () => {
       const finalUrl = targetUrl.trim() || buildTapLinkCardUrl(programCard.id);
       await assignCardToOwner(programCard.id, selectedOwnerId, {
         programmedUrl: finalUrl,
-        writtenToChip: false
+        writtenToChip: false,
+        cardType: selectedCardType
       });
       closeProgramModal();
     } catch (err: any) {
@@ -211,137 +238,170 @@ export const NfcCardsView: React.FC = () => {
 
   const renderWriteLabel = (card: NfcCard) => {
     if (card.writeStatus === 'Written') {
-      return <span className="text-[11px] font-semibold text-emerald-700">Written</span>;
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          Written
+        </span>
+      );
     }
     if (card.assignedOwnerId) {
-      return <span className="text-[11px] font-semibold text-amber-700">Pending write</span>;
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          Pending write
+        </span>
+      );
     }
-    return <span className="text-[11px] text-slate-400">Blank</span>;
+    return <span className="text-xs text-[#A1A1AA]">Blank</span>;
   };
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            NFC Cards
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Scan, assign, and write TapLink pages directly to physical cards.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[26px] sm:text-[30px] font-semibold text-[#111111] tracking-[-0.03em] leading-tight">
+          NFC Cards
+        </h1>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={startQuickScan}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px]"
+            className="px-4 py-2 text-xs font-medium text-[#111111] bg-white hover:bg-[#FAFAFA] ring-1 ring-black/[0.08] rounded-full transition-colors inline-flex items-center gap-1.5 cursor-pointer min-h-[40px] whitespace-nowrap"
           >
-            <ScanLine className="w-4 h-4 text-teal-600" />
+            <ScanLine className="w-3.5 h-3.5 text-[#52525B]" />
             <span>Scan Card</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={() => setIsAddCardModalOpen(true)}
-            className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer min-h-[40px]"
+            className="px-4 py-2 text-xs font-medium text-white bg-[#111111] hover:bg-[#222222] rounded-full transition-colors inline-flex items-center gap-1.5 cursor-pointer min-h-[40px] whitespace-nowrap shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Add Card</span>
-          </button>
+          </motion.button>
+        </div>
+      </div>
+
+      {/* Unified KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white ring-1 ring-black/[0.06] rounded-3xl overflow-hidden divide-y lg:divide-y-0 divide-x divide-black/[0.05]">
+        <div className="p-5 sm:p-6">
+          <p className="text-xs font-medium text-[#71717A]">Total</p>
+          <p className="text-[28px] sm:text-[32px] font-semibold text-[#111111] tracking-[-0.03em] tabular-nums mt-2 leading-none">
+            {nfcCards.length}
+          </p>
+        </div>
+        <div className="p-5 sm:p-6">
+          <p className="text-xs font-medium text-[#71717A]">Written</p>
+          <p className="text-[28px] sm:text-[32px] font-semibold text-emerald-700 tracking-[-0.03em] tabular-nums mt-2 leading-none">
+            {writtenCount}
+          </p>
+        </div>
+        <div className="p-5 sm:p-6">
+          <p className="text-xs font-medium text-[#71717A]">Active</p>
+          <p className="text-[28px] sm:text-[32px] font-semibold text-[#111111] tracking-[-0.03em] tabular-nums mt-2 leading-none">
+            {activeCount}
+          </p>
+        </div>
+        <div className="p-5 sm:p-6">
+          <p className="text-xs font-medium text-[#71717A]">Unassigned</p>
+          <p className="text-[28px] sm:text-[32px] font-semibold text-[#111111] tracking-[-0.03em] tabular-nums mt-2 leading-none">
+            {unassignedCount}
+          </p>
         </div>
       </div>
 
       {/* Search & Status Filter */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Card ID, UID, or business..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 min-h-[40px]"
-            />
-          </div>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 min-h-[40px]"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Unassigned">Unassigned</option>
-            <option value="Blocked">Blocked</option>
-          </select>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search Card ID, UID, or business..."
+            className="w-full pl-10 pr-4 py-2.5 text-[13px] rounded-2xl bg-white ring-1 ring-black/[0.06] text-[#111111] placeholder:text-[#A1A1AA] focus:outline-none focus:ring-black/20 transition-all min-h-[42px]"
+          />
         </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3.5 py-2 text-xs font-medium rounded-2xl ring-1 ring-black/[0.06] bg-white text-[#111111] focus:outline-none focus:ring-black/20 min-h-[42px] cursor-pointer"
+        >
+          <option value="All">All Statuses</option>
+          <option value="Active">Active</option>
+          <option value="Unassigned">Unassigned</option>
+          <option value="Blocked">Blocked</option>
+        </select>
       </div>
 
       {/* Empty State */}
       {nfcCards.length === 0 ? (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-10 text-center shadow-xs">
-          <div className="w-12 h-12 rounded-2xl bg-[#0B1329] text-teal-400 mx-auto flex items-center justify-center mb-3">
-            <CreditCard className="w-6 h-6" />
+        <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl py-16 px-6 text-center">
+          <div className="w-11 h-11 rounded-2xl bg-[#F4F4F5] mx-auto mb-3.5 flex items-center justify-center">
+            <CreditCard className="w-5 h-5 text-[#71717A]" strokeWidth={1.7} />
           </div>
-          <h2 className="text-base font-bold text-slate-900">No NFC cards yet</h2>
-          <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-            Add a card and write its TapLink business page directly from your phone.
+          <p className="text-sm font-semibold text-[#111111]">No NFC cards yet</p>
+          <p className="text-xs text-[#71717A] mt-1">
+            Add a card and write its TapLink page from your phone.
           </p>
           <button
             type="button"
             onClick={() => setIsAddCardModalOpen(true)}
-            className="mt-4 px-4 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="mt-5 px-4 py-2 text-xs font-medium text-white bg-[#111111] hover:bg-[#222222] rounded-full transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Add First Card</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Card</span>
           </button>
         </div>
       ) : filteredCards.length === 0 ? (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-8 text-center shadow-xs">
-          <p className="text-sm font-semibold text-slate-800">No matching cards</p>
+        <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl py-12 px-6 text-center">
+          <p className="text-sm font-medium text-[#111111]">No matching cards</p>
         </div>
       ) : (
         <>
           {/* Desktop Table */}
-          <div className="hidden lg:block bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+          <div className="hidden lg:block bg-white ring-1 ring-black/[0.06] rounded-3xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                <thead className="border-b border-black/[0.05] text-[#A1A1AA] font-medium">
                   <tr>
-                    <th className="px-4 py-3">Card</th>
-                    <th className="px-4 py-3">Chip UID</th>
-                    <th className="px-4 py-3">Business</th>
-                    <th className="px-4 py-3">NFC Chip</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th className="px-5 py-3.5">Card</th>
+                    <th className="px-4 py-3.5">Chip UID</th>
+                    <th className="px-4 py-3.5">Business</th>
+                    <th className="px-4 py-3.5">Chip</th>
+                    <th className="px-5 py-3.5 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-black/[0.05]">
                   {filteredCards.map((card) => {
                     const cardUrl = card.programmedUrl || buildTapLinkCardUrl(card.id);
                     return (
-                      <tr key={card.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="px-4 py-3">
-                          <span className="font-mono font-bold text-slate-900 block">
+                      <tr key={card.id} className="hover:bg-[#FAFAFA] transition-colors">
+                        <td className="px-5 py-3.5">
+                          <span className="font-mono font-semibold text-[#111111] block">
                             {card.id}
                           </span>
-                          <span className="text-[11px] text-slate-500">{card.model}</span>
+                          <span className="text-[11px] text-[#71717A]">{card.model}</span>
                         </td>
-                        <td className="px-4 py-3 font-mono text-[11px] text-slate-600 tabular-nums">
+                        <td className="px-4 py-3.5 font-mono text-[11px] text-[#71717A] tabular-nums">
                           {card.uid}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           {card.assignedBusinessName ? (
-                            <span className="font-semibold text-slate-900">
+                            <span className="font-medium text-[#111111]">
                               {card.assignedBusinessName}
                             </span>
                           ) : (
-                            <span className="text-slate-400">Unassigned</span>
+                            <span className="text-[#A1A1AA]">Unassigned</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <div className="flex items-center gap-2">
                             {renderWriteLabel(card)}
                             {card.assignedOwnerId && (
@@ -349,7 +409,7 @@ export const NfcCardsView: React.FC = () => {
                                 href={cardUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-slate-400 hover:text-teal-700"
+                                className="text-[#A1A1AA] hover:text-[#111111] transition-colors"
                                 title="Open customer page"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -357,11 +417,11 @@ export const NfcCardsView: React.FC = () => {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-5 py-3.5 text-right">
                           <button
                             type="button"
                             onClick={() => openProgramModal(card)}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-500 rounded-lg cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                            className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#111111] hover:bg-[#222222] rounded-full cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                           >
                             <Radio className="w-3.5 h-3.5" />
                             <span>{card.writeStatus === 'Written' ? 'Rewrite' : 'Tap & Write'}</span>
@@ -376,31 +436,31 @@ export const NfcCardsView: React.FC = () => {
           </div>
 
           {/* Mobile Card List */}
-          <div className="lg:hidden space-y-3">
+          <div className="lg:hidden space-y-2.5">
             {filteredCards.map((card) => {
               const cardUrl = card.programmedUrl || buildTapLinkCardUrl(card.id);
               return (
                 <div
                   key={card.id}
-                  className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-3"
+                  className="bg-white ring-1 ring-black/[0.06] rounded-3xl p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="font-mono font-bold text-slate-900 text-sm block">
+                      <span className="font-mono font-semibold text-[#111111] text-sm block">
                         {card.id}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-500 block mt-0.5 tabular-nums">
+                      <span className="font-mono text-[11px] text-[#A1A1AA] block mt-0.5 tabular-nums">
                         {card.uid}
                       </span>
                     </div>
                     <div className="text-right">
                       {renderWriteLabel(card)}
-                      <span className="block text-[11px] text-slate-400 mt-0.5">{card.model}</span>
+                      <span className="block text-[11px] text-[#71717A] mt-0.5">{card.model}</span>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-slate-100">
-                    <span className="font-semibold text-slate-800 truncate">
+                  <div className="flex items-center justify-between gap-2 text-xs pt-2.5 border-t border-black/[0.05]">
+                    <span className="font-medium text-[#111111] truncate">
                       {card.assignedBusinessName || 'Unassigned'}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -409,16 +469,16 @@ export const NfcCardsView: React.FC = () => {
                           href={cardUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900"
+                          className="w-9 h-9 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] flex items-center justify-center text-[#52525B] hover:text-[#111111] transition-colors"
                           title="Open customer page"
                         >
-                          <ExternalLink className="w-4 h-4" />
+                          <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
                       <button
                         type="button"
                         onClick={() => openProgramModal(card)}
-                        className="px-3.5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-500 rounded-xl cursor-pointer inline-flex items-center gap-1.5 min-h-[38px] whitespace-nowrap"
+                        className="px-4 py-2 text-xs font-medium text-white bg-[#111111] hover:bg-[#222222] rounded-full cursor-pointer inline-flex items-center gap-1.5 min-h-[38px] whitespace-nowrap transition-colors"
                       >
                         <Radio className="w-3.5 h-3.5" />
                         <span>{card.writeStatus === 'Written' ? 'Rewrite' : 'Tap & Write'}</span>
@@ -433,310 +493,401 @@ export const NfcCardsView: React.FC = () => {
       )}
 
       {/* Built-In TapLink NFC Writer Modal */}
-      {programCard && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={closeProgramModal}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="write-card-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-2xl overflow-hidden"
+      <AnimatePresence>
+        {programCard && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={closeProgramModal}
           >
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 id="write-card-title" className="font-bold text-slate-900 text-sm">
-                  Program NFC Card
-                </h3>
-                <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                  {programCard.id} · {programCard.uid}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={closeProgramModal}
-                aria-label="Close"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 text-xs">
-              {businessOwners.length === 0 ? (
-                <p className="text-slate-600 py-4 text-center">
-                  Add a Business Owner first before writing a card.
-                </p>
-              ) : (
-                <>
-                  {/* Business Select */}
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1.5">
-                      Business Page
-                    </label>
-                    <select
-                      value={selectedOwnerId}
-                      onChange={(e) => setSelectedOwnerId(e.target.value)}
-                      disabled={writeState === 'writing'}
-                      className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 min-h-[42px]"
-                    >
-                      {businessOwners.map((owner) => (
-                        <option key={owner.id} value={owner.id}>
-                          {owner.businessName} ({owner.email})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Page URL Written to Chip */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="font-semibold text-slate-700">Link to Write</label>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyUrl(targetUrl)}
-                          className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
-                          title="Copy link"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <a
-                          href={targetUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="p-1 text-slate-500 hover:text-slate-900"
-                          title="Open page"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      </div>
-                    </div>
-                    <input
-                      type="url"
-                      value={targetUrl}
-                      onChange={(e) => setTargetUrl(e.target.value)}
-                      disabled={writeState === 'writing'}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-[11px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500 min-h-[40px]"
-                    />
-                  </div>
-
-                  {/* Built-in Tap-to-Write Zone */}
-                  <div className="rounded-2xl bg-[#0B1329] text-white p-5 text-center space-y-3">
-                    {writeState === 'writing' ? (
-                      <>
-                        <div className="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-400/40 text-teal-300 mx-auto flex items-center justify-center">
-                          <Loader2 className="w-6 h-6 animate-spin" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold">Hold NFC card on back of phone</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Writing TapLink page directly to chip...
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            abortRef.current?.abort();
-                            setWriteState('idle');
-                          }}
-                          className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </>
-                    ) : writeState === 'success' ? (
-                      <>
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 mx-auto flex items-center justify-center">
-                          <CheckCircle2 className="w-6 h-6" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold text-white">Page written to card</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Tap with any phone to open this business page.
-                          </p>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="w-11 h-11 rounded-2xl bg-teal-500/15 border border-teal-400/25 text-teal-300 mx-auto flex items-center justify-center">
-                          <Smartphone className="w-5 h-5" />
-                        </div>
-                        {nfcAvailability.supported ? (
-                          <button
-                            type="button"
-                            onClick={handleTapToWrite}
-                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                          >
-                            <Radio className="w-4 h-4" />
-                            <span>Tap Card to Write Page</span>
-                          </button>
-                        ) : (
-                          <p className="text-[11px] text-slate-300 leading-relaxed">
-                            {nfcAvailability.message}
-                          </p>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  {writeError && (
-                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                      <span>{writeError}</span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={closeProgramModal}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl cursor-pointer"
-              >
-                {writeState === 'success' ? 'Done' : 'Cancel'}
-              </button>
-
-              {businessOwners.length > 0 && writeState !== 'success' && (
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="write-card-title"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl ring-1 ring-black/[0.08] max-w-md w-full shadow-2xl overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-black/[0.05] flex items-center justify-between">
+                <div>
+                  <h3
+                    id="write-card-title"
+                    className="font-semibold text-[#111111] text-[15px] tracking-[-0.015em]"
+                  >
+                    Program NFC Card
+                  </h3>
+                  <p className="text-[11px] text-[#71717A] font-mono mt-0.5">
+                    {programCard.id} · {programCard.uid}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={handleAssignOnly}
-                  disabled={isSavingOnly || writeState === 'writing'}
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer disabled:opacity-50"
+                  onClick={closeProgramModal}
+                  aria-label="Close"
+                  className="w-8 h-8 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  {isSavingOnly ? 'Saving...' : 'Assign Only (Write Later)'}
+                  <X className="w-4 h-4" />
                 </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+              </div>
+
+              <div className="p-6 space-y-4 text-xs">
+                {businessOwners.length === 0 ? (
+                  <p className="text-[#71717A] py-4 text-center">
+                    Add a Business Owner first before writing a card.
+                  </p>
+                ) : (
+                  <>
+                    {/* Account Select */}
+                    <div>
+                      <label className="block font-medium text-[#71717A] mb-1.5">
+                        Account
+                      </label>
+                      <select
+                        value={selectedOwnerId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setSelectedOwnerId(nextId);
+                          const found = businessOwners.find((o) => o.id === nextId);
+                          if (found) {
+                            setSelectedCardType(found.cardType === 'personal' ? 'personal' : 'business');
+                          }
+                        }}
+                        disabled={writeState === 'writing'}
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-transparent bg-[#F4F4F5] text-[#111111] focus:bg-white focus:outline-none focus:border-black/20 min-h-[42px] transition-all"
+                      >
+                        {businessOwners.map((owner) => (
+                          <option key={owner.id} value={owner.id}>
+                            {owner.businessName} ({owner.email})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Card Mode Select */}
+                    <div>
+                      <label className="block font-medium text-[#71717A] mb-1.5">
+                        Card Mode
+                      </label>
+                      <div className="grid grid-cols-2 p-1 bg-[#F4F4F5] rounded-xl gap-1">
+                        {(
+                          [
+                            { id: 'business', label: 'Business Card' },
+                            { id: 'personal', label: 'Personal Card' }
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={writeState === 'writing'}
+                            onClick={() => setSelectedCardType(opt.id)}
+                            className={`py-2 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                              selectedCardType === opt.id
+                                ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                                : 'text-[#71717A] hover:text-[#111111]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Page URL Written to Chip */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="font-medium text-[#71717A]">Link to Write</label>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowProgramQr((v) => !v)}
+                            className={`p-1.5 rounded-full cursor-pointer transition-colors ${
+                              showProgramQr
+                                ? 'text-white bg-[#111111]'
+                                : 'text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5]'
+                            }`}
+                            title="Toggle QR preview"
+                            aria-label="Toggle QR preview"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUrl(targetUrl)}
+                            className="p-1.5 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] cursor-pointer transition-colors"
+                            title="Copy link"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <a
+                            href={targetUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="p-1.5 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] transition-colors"
+                            title="Open page"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
+                      </div>
+                      <input
+                        type="url"
+                        value={targetUrl}
+                        onChange={(e) => setTargetUrl(e.target.value)}
+                        disabled={writeState === 'writing'}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-transparent bg-[#F4F4F5] font-mono text-[11px] text-[#111111] focus:bg-white focus:outline-none focus:border-black/20 min-h-[40px] transition-all"
+                      />
+                    </div>
+
+                    {showProgramQr && targetUrl.trim() && (
+                      <div className="p-4 rounded-2xl bg-[#F6F6F7] ring-1 ring-black/[0.05] flex flex-col items-center gap-2">
+                        <div className="p-2.5 bg-white rounded-2xl ring-1 ring-black/[0.05]">
+                          <QRCodeSVG
+                            value={targetUrl.trim()}
+                            size={128}
+                            bgColor="#FFFFFF"
+                            fgColor="#111111"
+                            level="M"
+                          />
+                        </div>
+                        <span className="text-[11px] text-[#71717A]">Test scan link</span>
+                      </div>
+                    )}
+
+                    {/* Built-in Tap-to-Write Zone */}
+                    <div className="rounded-2xl bg-[#111111] text-white p-5 text-center space-y-3.5">
+                      {writeState === 'writing' ? (
+                        <>
+                          <div className="w-11 h-11 rounded-2xl bg-white/10 text-white mx-auto flex items-center justify-center">
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold">Hold NFC card on back of phone</p>
+                            <p className="text-[11px] text-white/55 mt-0.5">
+                              Writing TapLink page to chip...
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              abortRef.current?.abort();
+                              setWriteState('idle');
+                            }}
+                            className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white/85 text-xs font-medium cursor-pointer transition-colors"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : writeState === 'success' ? (
+                        <>
+                          <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center">
+                            <CheckCircle2 className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-white">Page written to card</p>
+                            <p className="text-[11px] text-white/55 mt-0.5">
+                              Tap with any phone to open this business page.
+                            </p>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-11 h-11 rounded-2xl bg-white/10 text-white mx-auto flex items-center justify-center">
+                            <Smartphone className="w-5 h-5" />
+                          </div>
+                          {nfcAvailability.supported ? (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.98 }}
+                              onClick={handleTapToWrite}
+                              className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-white hover:bg-[#F4F4F5] text-[#111111] font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                            >
+                              <Radio className="w-4 h-4" />
+                              <span>Tap Card to Write Page</span>
+                            </motion.button>
+                          ) : (
+                            <p className="text-[11px] text-white/65 leading-relaxed">
+                              {nfcAvailability.message}
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {writeError && (
+                      <div className="p-3 rounded-2xl bg-red-50 ring-1 ring-red-200/70 text-red-800 flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        <span>{writeError}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="px-6 py-4 border-t border-black/[0.05] bg-[#FAFAFA] flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={closeProgramModal}
+                  className="px-4 py-2 text-xs font-medium text-[#71717A] hover:text-[#111111] hover:bg-[#EFEFF1] rounded-full cursor-pointer transition-colors"
+                >
+                  {writeState === 'success' ? 'Done' : 'Cancel'}
+                </button>
+
+                {businessOwners.length > 0 && writeState !== 'success' && (
+                  <button
+                    type="button"
+                    onClick={handleAssignOnly}
+                    disabled={isSavingOnly || writeState === 'writing'}
+                    className="px-4 py-2 text-xs font-medium text-[#111111] bg-white hover:bg-[#F4F4F5] ring-1 ring-black/[0.08] rounded-full cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    {isSavingOnly ? 'Saving...' : 'Assign Only'}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Quick Scan Card Modal */}
-      {isScanModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={closeScanModal}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="scan-card-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full shadow-2xl overflow-hidden"
+      <AnimatePresence>
+        {isScanModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={closeScanModal}
           >
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 id="scan-card-title" className="font-bold text-slate-900 text-sm">
-                Scan NFC Card
-              </h3>
-              <button
-                type="button"
-                onClick={closeScanModal}
-                aria-label="Close"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="scan-card-title"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl ring-1 ring-black/[0.08] max-w-sm w-full shadow-2xl overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-black/[0.05] flex items-center justify-between">
+                <h3
+                  id="scan-card-title"
+                  className="font-semibold text-[#111111] text-[15px] tracking-[-0.015em]"
+                >
+                  Scan NFC Card
+                </h3>
+                <button
+                  type="button"
+                  onClick={closeScanModal}
+                  aria-label="Close"
+                  className="w-8 h-8 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            <div className="p-6 text-center space-y-4">
-              {(scanState === 'starting' || scanState === 'scanning') && (
-                <>
-                  <div className="w-14 h-14 rounded-2xl bg-[#0B1329] text-teal-400 mx-auto flex items-center justify-center">
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">
-                      {scanState === 'starting'
-                        ? 'Allow NFC permission in Chrome...'
-                        : 'Ready — hold NFC card on back of phone'}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {scanState === 'starting'
-                        ? 'Tap Allow if Chrome prompts you'
-                        : 'Hold flat against the back NFC antenna for 1–2 seconds'}
-                    </p>
-                  </div>
-                </>
-              )}
-
-              {scanState === 'error' && (
-                <>
-                  <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 text-red-600 mx-auto flex items-center justify-center">
-                    <AlertCircle className="w-6 h-6" />
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{scanError}</p>
-                  {nfcAvailability.supported && (
-                    <button
-                      type="button"
-                      onClick={startQuickScan}
-                      className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Try Again
-                    </button>
-                  )}
-                </>
-              )}
-
-              {scanState === 'found' && (
-                <div className="space-y-4 text-left">
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs">
-                    <div>
-                      <span className="text-slate-400 block text-[11px]">
-                        {scannedBlank ? 'Card Status' : 'Chip UID'}
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {scannedBlank ? 'Blank / Unformatted NFC Card' : scannedUid}
-                      </span>
+              <div className="p-6 text-center space-y-4">
+                {(scanState === 'starting' || scanState === 'scanning') && (
+                  <>
+                    <div className="w-12 h-12 rounded-2xl bg-[#111111] text-white mx-auto flex items-center justify-center">
+                      <Loader2 className="w-5 h-5 animate-spin" />
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[11px]">Stored Link</span>
-                      <span className="font-mono text-[11px] text-slate-700 break-all">
-                        {scannedUrl || 'Empty — ready to write TapLink page'}
-                      </span>
+                      <p className="text-sm font-semibold text-[#111111]">
+                        {scanState === 'starting'
+                          ? 'Allow NFC permission in Chrome...'
+                          : 'Hold NFC card on back of phone'}
+                      </p>
+                      <p className="text-xs text-[#71717A] mt-1">
+                        {scanState === 'starting'
+                          ? 'Tap Allow if Chrome prompts you'
+                          : 'Hold flat against the back NFC antenna'}
+                      </p>
                     </div>
-                  </div>
+                  </>
+                )}
 
-                  {matchedScannedCard ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeScanModal();
-                        openProgramModal(matchedScannedCard);
-                      }}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Radio className="w-4 h-4" />
-                      <span>Write / Update {matchedScannedCard.id}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        try {
-                          sessionStorage.setItem('taplink_prefill_uid', scannedUid);
-                        } catch {
-                          // Ignore storage error
-                        }
-                        closeScanModal();
-                        setIsAddCardModalOpen(true);
-                      }}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Register & Program Card</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+                {scanState === 'error' && (
+                  <>
+                    <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-600 mx-auto flex items-center justify-center">
+                      <AlertCircle className="w-5 h-5" />
+                    </div>
+                    <p className="text-xs text-[#71717A] leading-relaxed">{scanError}</p>
+                    {nfcAvailability.supported && (
+                      <button
+                        type="button"
+                        onClick={startQuickScan}
+                        className="w-full min-h-[44px] px-4 py-2 rounded-full bg-[#111111] hover:bg-[#222222] text-white text-xs font-medium cursor-pointer transition-colors"
+                      >
+                        Try Again
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {scanState === 'found' && (
+                  <div className="space-y-4 text-left">
+                    <div className="p-4 rounded-2xl bg-[#F6F6F7] ring-1 ring-black/[0.05] space-y-2.5 text-xs">
+                      <div>
+                        <span className="text-[#71717A] block text-[11px]">
+                          {scannedBlank ? 'Card Status' : 'Chip UID'}
+                        </span>
+                        <span className="font-mono font-semibold text-[#111111]">
+                          {scannedBlank ? 'Blank / Unformatted NFC Card' : scannedUid}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#71717A] block text-[11px]">Stored Link</span>
+                        <span className="font-mono text-[11px] text-[#52525B] break-all">
+                          {scannedUrl || 'Empty — ready to write TapLink page'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {matchedScannedCard ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeScanModal();
+                          openProgramModal(matchedScannedCard);
+                        }}
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-[#111111] hover:bg-[#222222] text-white text-xs font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <Radio className="w-4 h-4" />
+                        <span>Write / Update {matchedScannedCard.id}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            sessionStorage.setItem('taplink_prefill_uid', scannedUid);
+                          } catch {
+                            // Ignore storage error
+                          }
+                          closeScanModal();
+                          setIsAddCardModalOpen(true);
+                        }}
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-[#111111] hover:bg-[#222222] text-white text-xs font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Register & Program Card</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

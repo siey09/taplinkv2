@@ -1,8 +1,54 @@
+export type CardType = 'business' | 'personal';
+
 export type PackageType = 'Package 1' | 'Package 2' | 'Package 3';
 
 export type AccountStatus = 'Active' | 'Suspended';
 
 export type NfcCardStatus = 'Active' | 'Unassigned' | 'Blocked';
+
+export interface PersonalLinkItem {
+  id: string;
+  label: string;
+  url: string;
+  subtitle?: string;
+}
+
+export type PersonalCardTheme = 'minimal' | 'obsidian' | 'warm' | 'sage' | 'cobalt';
+
+export interface PersonalProfileData {
+  enabled?: boolean;
+  theme?: PersonalCardTheme;
+  photoUrl?: string;
+  fullName?: string;
+  nickname?: string;
+  headline?: string;
+  statusNote?: string;
+  interests?: string[];
+  jobTitle?: string;
+  company?: string;
+  location?: string;
+  bio?: string;
+  phone?: string;
+  email?: string;
+  pronouns?: string;
+  whatsappNumber?: string;
+  viberNumber?: string;
+  messengerUrl?: string;
+  instagramUrl?: string;
+  tiktokUrl?: string;
+  facebookUrl?: string;
+  threadsUrl?: string;
+  xUrl?: string;
+  youtubeUrl?: string;
+  spotifyUrl?: string;
+  telegramUrl?: string;
+  discordHandle?: string;
+  snapchatUrl?: string;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  customLinks?: PersonalLinkItem[];
+}
 
 export interface SocialLinks {
   googleReviewUrl: string;
@@ -100,12 +146,13 @@ export interface Package2Data {
 export interface BusinessOwner {
   id: string;
   uid?: string; // Firebase Auth UID if linked
+  cardType?: CardType; // 'business' (default) | 'personal'
   name: string; // Pangalan ng May-ari
   email: string; // App account email
-  businessName: string; // Pangalan ng Negosyo
-  category: string;
-  tagline: string;
-  logoUrl: string;
+  businessName: string; // Business name or display name for personal card
+  category: string; // Business category or job title/role for personal card
+  tagline: string; // Tagline or short bio
+  logoUrl: string; // Business logo or personal portrait
   package: PackageType;
   status: AccountStatus;
   signupDate: string; // YYYY-MM-DD
@@ -114,6 +161,7 @@ export interface BusinessOwner {
   assignedCardIds: string[];
   analytics: BusinessAnalytics;
   package2Data?: Package2Data;
+  personalData?: PersonalProfileData;
   suspensionReason?: string;
 }
 
@@ -123,6 +171,7 @@ export interface NfcCard {
   id: string;
   uid: string;
   model: 'Matte Black PVC' | 'Eco Bamboo' | 'Epoxy Metal' | 'Glossy Hybrid';
+  cardType?: CardType;
   assignedOwnerId: string | null;
   ownerUid?: string | null;
   assignedBusinessName: string | null;
@@ -139,6 +188,7 @@ export interface NfcCard {
 export interface PublicLandingPage {
   cardId: string;
   ownerId: string;
+  cardType?: CardType;
   businessName: string;
   category: string;
   tagline: string;
@@ -148,6 +198,7 @@ export interface PublicLandingPage {
   socialLinks: SocialLinks;
   enabledButtons: EnabledButtons;
   package2Data?: Package2Data;
+  personalData?: PersonalProfileData;
   updatedAt: string;
 }
 
@@ -218,6 +269,6 @@ export interface ChatThread {
   updatedAt: string;
 }
 
-export type NavTab = 'owners' | 'nfc-cards' | 'messages' | 'settings';
+export type NavTab = 'owners' | 'personal-cards' | 'nfc-cards' | 'messages' | 'settings';
 
 export type AdminNavTab = 'admin-profile' | 'admin-preview' | 'admin-analytics' | 'admin-feedback' | 'admin-packages' | 'admin-messages';

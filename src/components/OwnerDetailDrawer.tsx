@@ -1,21 +1,14 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { AccountStatus } from '../types';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   X,
-  CreditCard,
   Layers,
-  CheckCircle2,
-  AlertTriangle,
   Smartphone,
-  ExternalLink,
-  ShieldCheck,
-  TrendingUp,
-  Radio,
-  Eye,
-  MousePointerClick,
-  Info
+  AlertTriangle,
+  CheckCircle2
 } from 'lucide-react';
-import { AccountStatus } from '../types';
 
 export const OwnerDetailDrawer: React.FC = () => {
   const {
@@ -24,458 +17,455 @@ export const OwnerDetailDrawer: React.FC = () => {
     setChangePackageOwner,
     toggleOwnerStatus,
     setLandingPreviewOwner,
-    nfcCards,
-    setAssignCardTarget
+    nfcCards
   } = useApp();
 
   const [confirmStatusModal, setConfirmStatusModal] = useState(false);
   const [suspendReasonInput, setSuspendReasonInput] = useState('');
 
-  if (!selectedOwner) return null;
+  const ownerCards = selectedOwner
+    ? nfcCards.filter((c) => selectedOwner.assignedCardIds.includes(c.id))
+    : [];
 
-  const ownerCards = nfcCards.filter((c) =>
-    selectedOwner.assignedCardIds.includes(c.id)
-  );
-
-  const isSuspended = selectedOwner.status === 'Suspended';
-
-  const handleToggleStatusClick = () => {
-    setConfirmStatusModal(true);
-  };
+  const isSuspended = selectedOwner?.status === 'Suspended';
 
   const handleConfirmStatusChange = () => {
+    if (!selectedOwner) return;
     const nextStatus: AccountStatus = isSuspended ? 'Active' : 'Suspended';
     toggleOwnerStatus(
       selectedOwner.id,
       nextStatus,
-      !isSuspended ? suspendReasonInput || 'Suspended by platform administrator' : undefined
+      !isSuspended ? suspendReasonInput.trim() || 'Suspended by administrator' : undefined
     );
     setConfirmStatusModal(false);
     setSuspendReasonInput('');
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-950/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl bg-white h-full shadow-2xl flex flex-col border-l border-slate-200">
-        {/* Drawer Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80 shrink-0">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-0.5">
-              <span>Business Owner</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono">{selectedOwner.id}</span>
-            </div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-              {selectedOwner.businessName}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setLandingPreviewOwner(selectedOwner)}
-              className="px-2.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 flex items-center gap-1.5"
-              title="Preview Landing Page"
-            >
-              <Smartphone className="w-3.5 h-3.5 text-teal-700" />
-              <span>Preview Landing</span>
-            </button>
-
-            <button
-              onClick={() => setSelectedOwner(null)}
-              className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-200/60 transition-colors"
-              aria-label="Close drawer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Drawer Body - Scrollable */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-slate-700">
-          {/* Quick Notice: Privacy / Account email only */}
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-md flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-            <div className="text-[11px] text-slate-600 leading-relaxed">
-              <strong className="text-slate-800">Account Privacy Notice:</strong> This email ({selectedOwner.email}) is an app account credential only. There is no access to or integration with the owner's personal Gmail inbox or Google contacts.
-            </div>
-          </div>
-
-          {/* Section 1: Account Status & Package Controls */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs space-y-3">
-            <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide text-slate-500">
-              Status & Package
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              {/* Package Control */}
-              <div className="p-3 rounded-md bg-slate-50 border border-slate-200 flex flex-col justify-between">
-                <div>
-                  <span className="text-[11px] text-slate-500 block mb-1">Assigned Package</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-900 font-mono">
-                      {selectedOwner.package}
-                    </span>
-                    {selectedOwner.package === 'Package 1' ? (
-                      <span className="text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200">
-                        Standard
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-slate-500 italic">
-                        To be defined
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setChangePackageOwner(selectedOwner)}
-                  className="mt-3 w-full py-1.5 px-3 text-xs font-semibold text-teal-800 bg-white border border-teal-300 rounded hover:bg-teal-50 transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <Layers className="w-3.5 h-3.5 text-teal-600" />
-                  <span>Change Package</span>
-                </button>
+    <AnimatePresence>
+      {selectedOwner && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end"
+          onClick={() => setSelectedOwner(null)}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedOwner.businessName}
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl bg-[#F6F6F7] h-full shadow-2xl flex flex-col border-l border-black/[0.06]"
+          >
+            {/* Header */}
+            <div className="px-6 py-4 bg-white border-b border-black/[0.06] flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-[16px] font-semibold text-[#111111] tracking-[-0.02em] truncate">
+                  {selectedOwner.businessName}
+                </h2>
+                <p className="text-xs text-[#71717A] font-mono truncate mt-0.5">
+                  {selectedOwner.email}
+                </p>
               </div>
 
-              {/* Status Control */}
-              <div className="p-3 rounded-md bg-slate-50 border border-slate-200 flex flex-col justify-between">
-                <div>
-                  <span className="text-[11px] text-slate-500 block mb-1">Account Status</span>
-                  <div className="flex items-center gap-1.5">
-                    {isSuspended ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-amber-800 font-semibold bg-amber-100/70 border border-amber-300 px-2 py-0.5 rounded">
-                        <AlertTriangle className="w-3 h-3 text-amber-700" />
-                        <span>Suspended</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-semibold bg-emerald-100/70 border border-emerald-300 px-2 py-0.5 rounded">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-700" />
-                        <span>Active</span>
-                      </span>
-                    )}
-                    <span className="text-[11px] text-slate-400">· {selectedOwner.signupDate}</span>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setLandingPreviewOwner(selectedOwner)}
+                  className="px-3.5 py-1.5 text-xs font-medium text-[#111111] bg-[#F4F4F5] hover:bg-[#E4E4E7] rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-[#52525B]" />
+                  <span>Preview</span>
+                </motion.button>
 
                 <button
-                  onClick={handleToggleStatusClick}
-                  className={`mt-3 w-full py-1.5 px-3 text-xs font-semibold rounded border transition-colors flex items-center justify-center gap-1.5 shadow-xs ${
-                    isSuspended
-                      ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
-                      : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-50'
-                  }`}
+                  type="button"
+                  onClick={() => setSelectedOwner(null)}
+                  className="w-8 h-8 rounded-full text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="Close drawer"
                 >
-                  {isSuspended ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                      <span>Activate Account</span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Suspend Account</span>
-                    </>
-                  )}
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {isSuspended && selectedOwner.suspensionReason && (
-              <div className="p-2.5 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-900">
-                <strong>Suspension Reason:</strong> {selectedOwner.suspensionReason}
-              </div>
-            )}
-          </div>
-
-          {/* Section 2: Business Profile Basics */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs space-y-3">
-            <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide text-slate-500">
-              Business Profile Basics
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <span className="text-slate-400 block text-[11px]">Owner Name</span>
-                <span className="font-semibold text-slate-900">{selectedOwner.name}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[11px]">App Account Email</span>
-                <span className="font-mono text-slate-800">{selectedOwner.email}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[11px]">Category</span>
-                <span className="text-slate-800">{selectedOwner.category}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[11px]">Registration Date</span>
-                <span className="font-mono tabular-nums text-slate-800">{selectedOwner.signupDate}</span>
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100">
-              <span className="text-slate-400 block text-[11px] mb-1">Business Tagline</span>
-              <p className="text-slate-700 italic bg-slate-50 p-2 rounded border border-slate-100">
-                "{selectedOwner.tagline}"
-              </p>
-            </div>
-          </div>
-
-          {/* Section 3: Review Links & Social Buttons Configuration */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide text-slate-500">
-                Review Links & Social Buttons
-              </h3>
-              <span className="text-[11px] text-slate-400">Fixed template layout</span>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between p-2 rounded bg-slate-50 border border-slate-100">
-                <div>
-                  <span className="font-semibold text-slate-900 block">Google Review Link</span>
-                  <span className="text-[11px] text-slate-500 font-mono truncate max-w-sm block">
-                    {selectedOwner.socialLinks.googleReviewUrl || 'No link provided'}
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {/* Quick Metrics Strip */}
+              <div className="grid grid-cols-4 bg-white ring-1 ring-black/[0.06] rounded-3xl overflow-hidden divide-x divide-black/[0.05]">
+                <div className="p-4">
+                  <span className="text-[11px] font-medium text-[#71717A] block">Views</span>
+                  <span className="text-[17px] font-semibold text-[#111111] tabular-nums tracking-tight mt-1 block">
+                    {selectedOwner.analytics.profileViews.toLocaleString()}
                   </span>
                 </div>
-                <span
-                  className={`text-[11px] font-mono px-2 py-0.5 rounded ${
-                    selectedOwner.enabledButtons.googleReview
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  {selectedOwner.enabledButtons.googleReview ? 'Enabled (ON)' : 'Disabled (OFF)'}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded bg-slate-50 border border-slate-100">
-                <div>
-                  <span className="font-semibold text-slate-900 block">Facebook Review Link</span>
-                  <span className="text-[11px] text-slate-500 font-mono truncate max-w-sm block">
-                    {selectedOwner.socialLinks.facebookReviewUrl || 'No link provided'}
+                <div className="p-4">
+                  <span className="text-[11px] font-medium text-[#71717A] block">NFC</span>
+                  <span className="text-[17px] font-semibold text-[#111111] tabular-nums tracking-tight mt-1 block">
+                    {selectedOwner.analytics.nfcTaps.toLocaleString()}
                   </span>
                 </div>
-                <span
-                  className={`text-[11px] font-mono px-2 py-0.5 rounded ${
-                    selectedOwner.enabledButtons.facebookReview
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  {selectedOwner.enabledButtons.facebookReview ? 'Enabled (ON)' : 'Disabled (OFF)'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
-                <div className="p-2 rounded bg-slate-50 border border-slate-100 text-center">
-                  <span className="text-slate-500 block">Instagram</span>
-                  <strong className="text-slate-800 font-mono">
-                    {selectedOwner.enabledButtons.instagram ? 'ON' : 'OFF'}
-                  </strong>
+                <div className="p-4">
+                  <span className="text-[11px] font-medium text-[#71717A] block">QR</span>
+                  <span className="text-[17px] font-semibold text-[#111111] tabular-nums tracking-tight mt-1 block">
+                    {selectedOwner.analytics.qrScans.toLocaleString()}
+                  </span>
                 </div>
-                <div className="p-2 rounded bg-slate-50 border border-slate-100 text-center">
-                  <span className="text-slate-500 block">TikTok</span>
-                  <strong className="text-slate-800 font-mono">
-                    {selectedOwner.enabledButtons.tiktok ? 'ON' : 'OFF'}
-                  </strong>
-                </div>
-                <div className="p-2 rounded bg-slate-50 border border-slate-100 text-center">
-                  <span className="text-slate-500 block">Viber</span>
-                  <strong className="text-slate-800 font-mono">
-                    {selectedOwner.enabledButtons.viber ? 'ON' : 'OFF'}
-                  </strong>
-                </div>
-                <div className="p-2 rounded bg-slate-50 border border-slate-100 text-center">
-                  <span className="text-slate-500 block">Website</span>
-                  <strong className="text-slate-800 font-mono">
-                    {selectedOwner.enabledButtons.website ? 'ON' : 'OFF'}
-                  </strong>
+                <div className="p-4">
+                  <span className="text-[11px] font-medium text-[#71717A] block">
+                    {selectedOwner.cardType === 'personal' ? 'Cards' : 'Reviews'}
+                  </span>
+                  <span className="text-[17px] font-semibold text-[#111111] tabular-nums tracking-tight mt-1 block">
+                    {selectedOwner.cardType === 'personal'
+                      ? ownerCards.length.toLocaleString()
+                      : selectedOwner.analytics.linkClicks.googleReview.toLocaleString()}
+                  </span>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Section 4: Assigned NFC Hardware Cards */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 text-slate-600" />
-                <span>Assigned NFC Cards</span>
-              </h3>
-              <span className="text-[11px] text-slate-400 font-mono">
-                {ownerCards.length} card{ownerCards.length === 1 ? '' : 's'}
-              </span>
-            </div>
-
-            {ownerCards.length === 0 ? (
-              <div className="p-4 text-center bg-slate-50 rounded-md text-slate-500 text-xs">
-                No NFC cards currently assigned to this owner.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {ownerCards.map((card) => (
-                  <div
-                    key={card.id}
-                    className="p-3 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between"
-                  >
+              {/* Account Controls */}
+              <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl px-5 divide-y divide-black/[0.05]">
+                {selectedOwner.cardType !== 'personal' && (
+                  <div className="py-4 flex items-center justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-slate-900 text-xs">{card.id}</span>
-                        <span className="text-[10px] text-slate-500 bg-white border border-slate-200 px-1.5 py-0.2 rounded font-medium">
-                          {card.model}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-slate-500 font-mono block mt-0.5">
-                        UID: {card.uid} · Assigned: {card.assignedDate}
+                      <span className="text-[11px] font-medium text-[#71717A] block">Package</span>
+                      <span className="text-sm font-semibold text-[#111111]">
+                        {selectedOwner.package}
                       </span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setChangePackageOwner(selectedOwner)}
+                      className="px-3.5 py-1.5 text-xs font-medium text-[#111111] bg-[#F4F4F5] hover:bg-[#E4E4E7] rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-[#52525B]" />
+                      <span>Change</span>
+                    </button>
+                  </div>
+                )}
 
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className="text-sm font-bold text-slate-900 tabular-nums font-mono block">
-                          {card.tapCount}
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">taps</span>
-                      </div>
+                <div className="py-4 flex items-center justify-between gap-4">
+                  <div>
+                    <span className="text-[11px] font-medium text-[#71717A] block">Status</span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-sm font-semibold ${
+                        isSuspended ? 'text-amber-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isSuspended ? 'bg-amber-500' : 'bg-emerald-500'
+                        }`}
+                      />
+                      {isSuspended ? 'Suspended' : 'Active'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmStatusModal(true)}
+                    className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                      isSuspended
+                        ? 'bg-[#111111] hover:bg-[#222222] text-white'
+                        : 'text-amber-800 bg-amber-50 hover:bg-amber-100'
+                    }`}
+                  >
+                    {isSuspended ? 'Activate' : 'Suspend'}
+                  </button>
+                </div>
+
+                {isSuspended && selectedOwner.suspensionReason && (
+                  <div className="py-3 text-xs text-amber-800">
+                    Reason: {selectedOwner.suspensionReason}
+                  </div>
+                )}
+              </div>
+
+              {/* Profile Details */}
+              <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl px-5 divide-y divide-black/[0.05] text-xs">
+                {selectedOwner.cardType === 'personal' ? (
+                  <>
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <span className="text-[#71717A]">Full Name</span>
+                      <span className="font-medium text-[#111111]">
+                        {selectedOwner.personalData?.fullName || selectedOwner.name}
+                      </span>
                     </div>
+                    {selectedOwner.personalData?.nickname && (
+                      <div className="py-3.5 flex items-center justify-between gap-4">
+                        <span className="text-[#71717A]">Nickname</span>
+                        <span className="text-[#111111]">
+                          {selectedOwner.personalData.nickname}
+                        </span>
+                      </div>
+                    )}
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <span className="text-[#71717A]">About / Vibe</span>
+                      <span className="text-[#111111] truncate max-w-[200px]">
+                        {selectedOwner.personalData?.headline ||
+                          selectedOwner.personalData?.jobTitle ||
+                          '—'}
+                      </span>
+                    </div>
+                    {selectedOwner.personalData?.phone && (
+                      <div className="py-3.5 flex items-center justify-between gap-4">
+                        <span className="text-[#71717A]">Phone</span>
+                        <span className="font-mono text-[#111111]">
+                          {selectedOwner.personalData.phone}
+                        </span>
+                      </div>
+                    )}
+                    {selectedOwner.personalData?.location && (
+                      <div className="py-3.5 flex items-center justify-between gap-4">
+                        <span className="text-[#71717A]">Location</span>
+                        <span className="text-[#111111]">{selectedOwner.personalData.location}</span>
+                      </div>
+                    )}
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <span className="text-[#71717A]">Joined</span>
+                      <span className="font-mono tabular-nums text-[#111111]">
+                        {selectedOwner.signupDate}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <span className="text-[#71717A]">Owner</span>
+                      <span className="font-medium text-[#111111]">{selectedOwner.name}</span>
+                    </div>
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <span className="text-[#71717A]">Category</span>
+                      <span className="text-[#111111]">{selectedOwner.category || '—'}</span>
+                    </div>
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <span className="text-[#71717A]">Joined</span>
+                      <span className="font-mono tabular-nums text-[#111111]">
+                        {selectedOwner.signupDate}
+                      </span>
+                    </div>
+                    {selectedOwner.tagline && (
+                      <div className="py-3.5 flex items-start justify-between gap-4">
+                        <span className="text-[#71717A] shrink-0">Tagline</span>
+                        <span className="text-[#52525B] text-right">{selectedOwner.tagline}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Active Links */}
+              <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl px-5 divide-y divide-black/[0.05] text-xs">
+                <div className="py-3.5">
+                  <h3 className="text-sm font-semibold text-[#111111]">Card Links</h3>
+                </div>
+                {(selectedOwner.cardType === 'personal'
+                  ? [
+                      {
+                        label: 'LinkedIn',
+                        active: Boolean(selectedOwner.personalData?.linkedinUrl),
+                        url: selectedOwner.personalData?.linkedinUrl
+                      },
+                      {
+                        label: 'Instagram',
+                        active: Boolean(selectedOwner.socialLinks.instagramUrl),
+                        url: selectedOwner.socialLinks.instagramUrl
+                      },
+                      {
+                        label: 'Facebook',
+                        active: Boolean(selectedOwner.personalData?.facebookUrl),
+                        url: selectedOwner.personalData?.facebookUrl
+                      },
+                      {
+                        label: 'TikTok',
+                        active: Boolean(selectedOwner.socialLinks.tiktokUrl),
+                        url: selectedOwner.socialLinks.tiktokUrl
+                      },
+                      {
+                        label: 'Website / Portfolio',
+                        active: Boolean(
+                          selectedOwner.personalData?.portfolioUrl ||
+                            selectedOwner.socialLinks.websiteUrl
+                        ),
+                        url:
+                          selectedOwner.personalData?.portfolioUrl ||
+                          selectedOwner.socialLinks.websiteUrl
+                      }
+                    ]
+                  : [
+                      {
+                        label: 'Google Review',
+                        active: selectedOwner.enabledButtons.googleReview,
+                        url: selectedOwner.socialLinks.googleReviewUrl
+                      },
+                      {
+                        label: 'Facebook Review',
+                        active: selectedOwner.enabledButtons.facebookReview,
+                        url: selectedOwner.socialLinks.facebookReviewUrl
+                      },
+                      {
+                        label: 'Instagram',
+                        active: selectedOwner.enabledButtons.instagram,
+                        url: selectedOwner.socialLinks.instagramUrl
+                      },
+                      {
+                        label: 'TikTok',
+                        active: selectedOwner.enabledButtons.tiktok,
+                        url: selectedOwner.socialLinks.tiktokUrl
+                      },
+                      {
+                        label: 'Viber',
+                        active: selectedOwner.enabledButtons.viber,
+                        url: selectedOwner.socialLinks.viberNumber
+                      },
+                      {
+                        label: 'Website',
+                        active: selectedOwner.enabledButtons.website,
+                        url: selectedOwner.socialLinks.websiteUrl
+                      }
+                    ]
+                ).map((row) => (
+                  <div key={row.label} className="py-3 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <span className="font-medium text-[#111111] block">{row.label}</span>
+                      {row.url && (
+                        <span className="text-[11px] text-[#71717A] font-mono truncate block max-w-[300px]">
+                          {row.url}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-xs font-medium shrink-0 ${
+                        row.active ? 'text-emerald-700' : 'text-[#A1A1AA]'
+                      }`}
+                    >
+                      {row.active ? 'Active' : 'Empty'}
+                    </span>
                   </div>
                 ))}
               </div>
+
+              {/* Assigned NFC Cards */}
+              <div className="bg-white ring-1 ring-black/[0.06] rounded-3xl px-5 divide-y divide-black/[0.05] text-xs">
+                <div className="py-3.5 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-[#111111]">NFC Cards</h3>
+                  <span className="text-xs text-[#71717A] tabular-nums">{ownerCards.length}</span>
+                </div>
+
+                {ownerCards.length === 0 ? (
+                  <p className="py-6 text-center text-[#A1A1AA]">No cards assigned.</p>
+                ) : (
+                  ownerCards.map((card) => (
+                    <div key={card.id} className="py-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="font-mono font-semibold text-[#111111] block">
+                          {card.id}
+                        </span>
+                        <span className="text-[11px] text-[#71717A] font-mono truncate block">
+                          {card.uid} · {card.model}
+                        </span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-sm font-semibold text-[#111111] tabular-nums block">
+                          {card.tapCount}
+                        </span>
+                        <span className="text-[10px] text-[#A1A1AA]">taps</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Confirmation Modal for Active/Suspended Toggle */}
+          <AnimatePresence>
+            {confirmStatusModal && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setConfirmStatusModal(false);
+                }}
+                className="fixed inset-0 z-60 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white rounded-3xl ring-1 ring-black/[0.08] max-w-sm w-full p-6 shadow-2xl space-y-4"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {isSuspended ? (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                    )}
+                    <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#111111]">
+                      {isSuspended ? 'Activate account?' : 'Suspend account?'}
+                    </h3>
+                  </div>
+
+                  <p className="text-[13px] text-[#71717A] leading-relaxed">
+                    {isSuspended
+                      ? `${selectedOwner.businessName} will immediately regain access and its live card will work normally.`
+                      : `${selectedOwner.businessName} will be paused until reactivated.`}
+                  </p>
+
+                  {!isSuspended && (
+                    <div>
+                      <label className="block text-xs font-medium text-[#71717A] mb-1.5">
+                        Reason (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={suspendReasonInput}
+                        onChange={(e) => setSuspendReasonInput(e.target.value)}
+                        placeholder="Optional note..."
+                        className="w-full px-3.5 py-2.5 text-xs bg-[#F4F4F5] border border-transparent rounded-xl text-[#111111] placeholder:text-[#A1A1AA] focus:bg-white focus:outline-none focus:border-black/20 transition-all"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmStatusModal(false)}
+                      className="px-4 py-2 text-xs font-medium text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] rounded-full cursor-pointer transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmStatusChange}
+                      className={`px-4 py-2 text-xs font-medium text-white rounded-full transition-colors cursor-pointer ${
+                        isSuspended
+                          ? 'bg-[#111111] hover:bg-[#222222]'
+                          : 'bg-amber-600 hover:bg-amber-700'
+                      }`}
+                    >
+                      {isSuspended ? 'Activate' : 'Suspend'}
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
             )}
-          </div>
-
-          {/* Section 5: Basic Analytics (Privacy-Conscious) */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Basic Analytics</span>
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Clearly distinguishes Profile Views from Link Clicks
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1">
-              <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <span className="text-[10px] text-slate-500 block">Profile Views</span>
-                <span className="text-base font-bold text-slate-900 font-mono tabular-nums">
-                  {selectedOwner.analytics.profileViews.toLocaleString()}
-                </span>
-                <span className="text-[9px] text-slate-400 block mt-0.5">Total display count</span>
-              </div>
-
-              <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <span className="text-[10px] text-slate-500 block">NFC Hardware Taps</span>
-                <span className="text-base font-bold text-teal-800 font-mono tabular-nums">
-                  {selectedOwner.analytics.nfcTaps.toLocaleString()}
-                </span>
-                <span className="text-[9px] text-slate-400 block mt-0.5">From physical card</span>
-              </div>
-
-              <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <span className="text-[10px] text-slate-500 block">QR Fallback Scans</span>
-                <span className="text-base font-bold text-slate-800 font-mono tabular-nums">
-                  {selectedOwner.analytics.qrScans.toLocaleString()}
-                </span>
-                <span className="text-[9px] text-slate-400 block mt-0.5">Camera / QR scan</span>
-              </div>
-
-              <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                <span className="text-[10px] text-slate-500 block">Google Review Clicks</span>
-                <span className="text-base font-bold text-emerald-700 font-mono tabular-nums">
-                  {selectedOwner.analytics.linkClicks.googleReview.toLocaleString()}
-                </span>
-                <span className="text-[9px] text-slate-400 block mt-0.5">Clicks on review link</span>
-              </div>
-            </div>
-
-            <div className="p-2.5 bg-slate-50 rounded border border-slate-100 text-[10px] text-slate-500 flex items-center justify-between">
-              <span>* Note: These metrics represent interaction events, not unique individuals.</span>
-              <span className="font-mono text-teal-700">Privacy Compliant</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Drawer Footer */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
-          <span className="text-[11px] text-slate-500">
-            TapLink Admin Drawer · ID: {selectedOwner.id}
-          </span>
-          <button
-            onClick={() => setSelectedOwner(null)}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-100 transition-colors"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-
-      {/* Confirmation Modal for Active/Suspended Toggle */}
-      {confirmStatusModal && (
-        <div className="fixed inset-0 z-60 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                  isSuspended ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
-                }`}
-              >
-                {isSuspended ? <CheckCircle2 className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {isSuspended ? 'Activate Account?' : 'Suspend Account?'}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {selectedOwner.businessName} ({selectedOwner.email})
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {isSuspended
-                ? 'When activated, the business landing page will respond normally when customers tap their NFC card.'
-                : 'When suspended, customers will temporarily be unable to access the landing page from the NFC card or QR code pending administrative review.'}
-            </p>
-
-            {!isSuspended && (
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Suspension Reason (Optional audit log note):
-                </label>
-                <input
-                  type="text"
-                  value={suspendReasonInput}
-                  onChange={(e) => setSuspendReasonInput(e.target.value)}
-                  placeholder="e.g., Verifying business registration credentials..."
-                  className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-teal-500"
-                />
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                onClick={() => setConfirmStatusModal(false)}
-                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleConfirmStatusChange}
-                className={`px-3.5 py-1.5 text-xs font-semibold text-white rounded transition-colors shadow-xs ${
-                  isSuspended
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-amber-700 hover:bg-amber-800'
-                }`}
-              >
-                Confirm Status Change
-              </button>
-            </div>
-          </div>
-        </div>
+          </AnimatePresence>
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 };
